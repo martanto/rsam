@@ -179,3 +179,20 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+*.xlsx
+*.png
+*.ipynb
+output*
+/.idea
+
+# Cache and log directories (anywhere in the tree)
+.cache/
+**/.cache/
+logs/
+**/logs/
+
+# Local daily changelogs
+changelogs/
+/.agents
+/.claude
