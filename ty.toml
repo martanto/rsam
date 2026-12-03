@@ -2,6 +2,7 @@
 # https://docs.astral.sh/ty/configuration/
 
 [environment]
+python = "./.venv/bin/python"
 root = ["./src"]
 python-version = "3.11"
 
