@@ -10,7 +10,13 @@ def main():
         start_date="2025-01-01",
         end_date="2025-01-07",
         sds_dir=r"D:\Data\OJN",
+        n_jobs=4,
         verbose=True,
+    )
+
+    rsam.filter(
+        lower_freq=5,
+        higher_freq=16,
     )
 
     rsam.run()

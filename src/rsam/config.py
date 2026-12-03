@@ -1,21 +1,27 @@
-from typing import Any, Self
+import os
+import json
+from typing import Any, Self, Literal
 from datetime import datetime
 from dataclasses import field, asdict, fields, dataclass
 from importlib.metadata import PackageNotFoundError, version as _pkg_version
 
+import yaml
+
+from rsam.utils import ensure_dir
+
 
 def _package_version() -> str:
-    """Resolve the installed ``eruption-forecast`` distribution version.
+    """Resolve the installed ``rsam`` distribution version.
 
     Falls back to ``"0.0.0"`` when the distribution is not installed (e.g.
     a source checkout run without ``uv sync``) so downstream serialisation
-    never blows up on a missing meta    data entry.
+    can still record configuration metadata.
 
     Returns:
         str: The installed package version, or ``"0.0.0"`` when unavailable.
     """
     try:
-        return _pkg_version("eruption-forecast")
+        return _pkg_version("rsam")
     except PackageNotFoundError:
         return "0.0.0"
 
@@ -34,20 +40,25 @@ class BaseConfig:
 
         Returns:
             dict[str, Any]: A flat dictionary of all field values.
+
+        Example:
+            >>> RsamConfig(station="OJN").to_dict()["station"]
+            'OJN'
         """
         return asdict(self)
 
     def to_init_kwargs(self) -> dict[str, Any]:
         """Convert to a dict suitable for splatting into ``__init__``.
 
-        Same as :meth:`to_dict` but strips the persistence-metadata keys
-        (``version``, ``saved_at``) that live on every subclass but are
-        never accepted by the corresponding model constructor / stage
-        method. Used by ``ForecastModel.from_config`` and
-        ``ForecastModel.run`` when replaying captured sections.
+        Remove persistence metadata while retaining processing and filter
+        settings, so ``RSAM(**config.to_init_kwargs())`` restores the processor.
 
         Returns:
             dict[str, Any]: Serialized fields minus persistence metadata.
+
+        Example:
+            >>> "version" in RsamConfig().to_init_kwargs()
+            False
         """
         d = self.to_dict()
         d.pop("version", None)
@@ -66,13 +77,27 @@ class BaseConfig:
 
         Returns:
             Self: A new instance populated from *data*.
+
+        Raises:
+            ValueError: If ``data`` is not a mapping.
+
+        Example:
+            >>> RsamConfig.from_dict({"station": "OJN"}).station
+            'OJN'
         """
-        valid = {k: v for k, v in data.items() if k in {f.name for f in fields(cls)}}
+        if not isinstance(data, dict):
+            raise ValueError(
+                "Configuration must be a mapping of field names to values."
+            )
+        names = {f.name for f in fields(cls)}
+        valid = {k: v for k, v in data.items() if k in names}
         return cls(**valid)
 
 
 @dataclass
 class RsamConfig(BaseConfig):
+    """Serializable constructor settings for an RSAM processor."""
+
     station: str = ""
     channel: str = ""
     location: str = ""
@@ -89,3 +114,89 @@ class RsamConfig(BaseConfig):
     overwrite: bool = False
     n_jobs: int = 1
     verbose: bool = False
+    filter_enabled: bool = False
+    lower_freq: float | None = None
+    higher_freq: float | None = None
+    corners: int = 4
+
+    def save(self, path: str, fmt: Literal["yaml", "json"] | None = None) -> str:
+        """Save settings using the format indicated by the file extension.
+
+        Args:
+            path (str): Destination with a ``.yaml``, ``.yml``, or ``.json`` suffix.
+            fmt (Literal["yaml", "json"] | None, optional): Explicit format,
+                which must match the extension; defaults to inferring it.
+
+        Returns:
+            str: Destination path.
+
+        Raises:
+            ValueError: If the extension or explicit format is incompatible.
+
+        Example:
+            >>> config = RsamConfig(station="OJN")
+            >>> path = config.save("output/config.json")
+        """
+        inferred = self._format(path)
+        if fmt is not None and fmt != inferred:
+            raise ValueError("Configuration format must match the file extension.")
+        fmt = inferred
+        ensure_dir(os.path.dirname(os.path.abspath(path)))
+        self.saved_at = datetime.now().isoformat(timespec="seconds")
+        data = self.to_dict()
+
+        if fmt == "json":
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, ensure_ascii=False)
+        else:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("# RSAM configuration\n")
+                yaml.safe_dump(
+                    data,
+                    f,
+                    default_flow_style=False,
+                    sort_keys=False,
+                    allow_unicode=True,
+                )
+
+        return path
+
+    @classmethod
+    def load(cls, path: str) -> Self:
+        """Load RSAM settings from a YAML or JSON file.
+
+        The format (YAML or JSON) is detected from the file extension.
+
+        Args:
+            path (str): Source file path (``.yaml``/``.yml`` or ``.json``).
+
+        Returns:
+            Self: Configuration with defaults for omitted fields.
+
+        Raises:
+            FileNotFoundError: If *path* does not exist.
+            ValueError: If the extension is unsupported or content is not a mapping.
+
+        Example:
+            >>> config = RsamConfig.load("output/config.json")
+        """
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Config file not found: {path}")
+
+        fmt = cls._format(path)
+        with open(path, encoding="utf-8") as f:
+            if fmt == "json":
+                data = json.load(f)
+            else:
+                data = yaml.safe_load(f)
+
+        return cls.from_dict({} if data is None else data)
+
+    @staticmethod
+    def _format(path: str) -> Literal["yaml", "json"]:
+        extension = os.path.splitext(path)[1].lower()
+        if extension == ".json":
+            return "json"
+        if extension in {".yaml", ".yml"}:
+            return "yaml"
+        raise ValueError("Configuration path must end in .yaml, .yml, or .json.")

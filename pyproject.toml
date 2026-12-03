@@ -21,6 +21,8 @@ dependencies = [
     "pandas>=3.0.2",
     "click>=8.5.0",
     "numpy>=2.4.6",
+    "joblib>=1.6.0",
+    "pyyaml>=6.0.4",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",

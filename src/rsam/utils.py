@@ -261,8 +261,10 @@ def slugify(text: str, hyphen: str = "-") -> str:
 def get_completeness(stream_or_trace: Stream | Trace) -> float:
     """Check daily data completeness.
 
-    Computes the ratio of valid (non-zero, non-NaN) samples to the expected
-    total for a full 24-hour day at the stream's sampling rate.
+    Count finite, unmasked samples, including measured zeros, against a full
+    24-hour day at the trace's sampling rate. The caller must trim to the day.
+    Streams are copied and merged without filling gaps; conflicting overlaps
+    are missing observations. The input waveform is never modified.
 
     Args:
         stream_or_trace (Stream | Trace): ObsPy Stream or Trace object.
@@ -272,6 +274,7 @@ def get_completeness(stream_or_trace: Stream | Trace) -> float:
 
     Raises:
         TypeError: If the input is not a Stream or Trace object.
+        ValueError: If the stream contains multiple channels or sampling rates.
 
     Examples:
         >>> from obspy import read
@@ -280,13 +283,22 @@ def get_completeness(stream_or_trace: Stream | Trace) -> float:
         >>> print(f"Completeness: {completeness:.2%}")
     """
     if isinstance(stream_or_trace, Stream):
-        stream_or_trace = stream_or_trace.merge(fill_value=np.nan)
-        trace: Trace = stream_or_trace[0]
-
-    if isinstance(stream_or_trace, Trace):
-        trace: Trace = stream_or_trace
+        stream = stream_or_trace.copy()
+        if not stream:
+            return 0.0
+        for item in stream:
+            item.data = np.ma.masked_invalid(np.ma.asarray(item.data, dtype=float))
+        stream.merge(method=0, fill_value=None)
+        if len(stream) != 1:
+            raise ValueError("Expected one channel with a consistent sampling rate.")
+        trace = stream[0]
+    elif isinstance(stream_or_trace, Trace):
+        trace = stream_or_trace
+    else:
+        raise TypeError("Expected an ObsPy Stream or Trace.")
 
     sampling_rate = trace.stats.sampling_rate
     total_samples = sampling_rate * 60 * 60 * 24
-    n_samples = int(np.sum((trace.data != 0.0) & ~np.isnan(trace.data)))
-    return float(n_samples / total_samples)
+    samples = np.ma.asarray(trace.data, dtype=float).filled(np.nan)
+    n_samples = np.count_nonzero(np.isfinite(samples))
+    return min(1.0, float(n_samples / total_samples))
