@@ -602,7 +602,7 @@ def test_saved_filter_configuration_reproduces_calculated_amplitudes(
     path = tmp_path / f"replay.{extension}"
     processor.config.save(str(path))
 
-    restored = RSAM(**RsamConfig.load(str(path)).to_init_kwargs())
+    restored = RSAM.from_config(RsamConfig.load(str(path)))
 
     pd.testing.assert_frame_equal(
         restored.calculate("2025-01-01"), processor.df, check_freq=False

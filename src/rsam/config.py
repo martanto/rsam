@@ -50,8 +50,7 @@ class BaseConfig:
     def to_init_kwargs(self) -> dict[str, Any]:
         """Convert to a dict suitable for splatting into ``__init__``.
 
-        Remove persistence metadata while retaining processing and filter
-        settings, so ``RSAM(**config.to_init_kwargs())`` restores the processor.
+        Remove persistence metadata while retaining configuration fields.
 
         Returns:
             dict[str, Any]: Serialized fields minus persistence metadata.
@@ -85,10 +84,6 @@ class BaseConfig:
             >>> RsamConfig.from_dict({"station": "OJN"}).station
             'OJN'
         """
-        if not isinstance(data, dict):
-            raise ValueError(
-                "Configuration must be a mapping of field names to values."
-            )
         names = {f.name for f in fields(cls)}
         valid = {k: v for k, v in data.items() if k in names}
         return cls(**valid)
@@ -96,7 +91,7 @@ class BaseConfig:
 
 @dataclass
 class RsamConfig(BaseConfig):
-    """Serializable constructor settings for an RSAM processor."""
+    """Serializable constructor and optional filter settings for an RSAM processor."""
 
     station: str = ""
     channel: str = ""
@@ -118,6 +113,23 @@ class RsamConfig(BaseConfig):
     lower_freq: float | None = None
     higher_freq: float | None = None
     corners: int = 4
+
+    def to_init_kwargs(self) -> dict[str, Any]:
+        """Return constructor arguments without metadata or filter settings.
+
+        Use ``RSAM.from_config(config)`` to also restore an enabled filter.
+
+        Returns:
+            dict[str, Any]: Arguments accepted by ``RSAM.__init__``.
+
+        Example:
+            >>> "filter_enabled" in RsamConfig().to_init_kwargs()
+            False
+        """
+        kwargs = super().to_init_kwargs()
+        for name in ("filter_enabled", "lower_freq", "higher_freq", "corners"):
+            kwargs.pop(name)
+        return kwargs
 
     def save(self, path: str, fmt: Literal["yaml", "json"] | None = None) -> str:
         """Save settings using the format indicated by the file extension.

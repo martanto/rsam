@@ -36,10 +36,13 @@ def test_save_load_infers_format_and_preserves_all_settings(tmp_path, extension)
 
     config.save(str(path))
     loaded = RsamConfig.load(str(path))
-    restored = RSAM(**loaded.to_init_kwargs())
+    restored = RSAM.from_config(loaded)
 
     assert loaded.to_dict() == config.to_dict()
     assert restored.config.to_init_kwargs() == processor.config.to_init_kwargs()
+    assert restored.config.filter_enabled
+    assert (restored.config.lower_freq, restored.config.higher_freq) == (0.05, 0.4)
+    assert restored.config.corners == 2
     assert loaded.version == version("rsam")
     assert loaded.filter_enabled
     assert (loaded.lower_freq, loaded.higher_freq, loaded.corners) == (0.05, 0.4, 2)
@@ -92,12 +95,12 @@ def test_relative_root_does_not_change_output_path_on_replay(tmp_path, monkeypat
 
 
 def test_unfiltered_and_legacy_configs_can_be_replayed(tmp_path):
-    settings = make_processor(tmp_path).config.to_init_kwargs()
+    settings = make_processor(tmp_path).config.to_dict()
     for name in ("filter_enabled", "lower_freq", "higher_freq", "corners"):
         settings.pop(name)
     config = RsamConfig.from_dict(settings | {"unknown_future_field": True})
 
-    restored = RSAM(**config.to_init_kwargs())
+    restored = RSAM.from_config(config)
 
     assert not restored.config.filter_enabled
     assert restored.config.lower_freq is None
@@ -175,5 +178,35 @@ def test_yaml_is_a_declared_runtime_dependency():
     ],
 )
 def test_incomplete_or_invalid_filter_configs_are_rejected(tmp_path, kwargs):
+    config = RsamConfig.from_dict(make_processor(tmp_path).config.to_dict() | kwargs)
     with pytest.raises(ValueError):
+        RSAM.from_config(config)
+
+
+def test_filter_is_opt_in_and_settings_are_excluded_from_constructor(tmp_path):
+    processor = make_processor(tmp_path)
+    assert not processor.config.filter_enabled
+
+    assert processor.filter(0.05, 0.4, corners=2) is processor
+    config = processor.config
+    assert not {
+        "filter_enabled",
+        "lower_freq",
+        "higher_freq",
+        "corners",
+    }.intersection(config.to_init_kwargs())
+    assert not RSAM(**config.to_init_kwargs()).config.filter_enabled
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"filter_enabled": True},
+        {"lower_freq": 0.05},
+        {"higher_freq": 0.4},
+        {"corners": 2},
+    ],
+)
+def test_constructor_does_not_accept_filter_settings(tmp_path, kwargs):
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
         make_processor(tmp_path, **kwargs)

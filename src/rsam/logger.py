@@ -147,7 +147,7 @@ def _configure_handlers(log_dir: str, console_level: str = "INFO") -> None:
     )
 
     logger.add(
-        os.path.join(log_dir, "forecast_{time:YYYY-MM-DD}.log"),
+        os.path.join(log_dir, "rsam_{time:YYYY-MM-DD}.log"),
         rotation="00:00",
         retention=_GENERAL_LOG_RETENTION,
         compression="zip",

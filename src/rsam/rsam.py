@@ -107,12 +107,10 @@ class RSAM:
         overwrite: bool = False,
         n_jobs: int = 1,
         verbose: bool = False,
-        filter_enabled: bool = False,
-        lower_freq: float | None = None,
-        higher_freq: float | None = None,
-        corners: int = 4,
     ) -> None:
         """Configure archive discovery, daily aggregation, and execution.
+
+        Filtering is disabled until ``filter()`` is called.
 
         Args:
             station (str): Station code.
@@ -137,11 +135,6 @@ class RSAM:
                 sequentially and negative values follow joblib conventions,
                 capped at ``max(1, cpu_count() - 2)``.
             verbose (bool, optional): Log detailed progress; defaults to False.
-            filter_enabled (bool, optional): Enable bandpass filtering; defaults
-                to False. The remaining filter settings support config replay.
-            lower_freq (float | None, optional): Lower passband frequency in Hz.
-            higher_freq (float | None, optional): Upper passband frequency in Hz.
-            corners (int, optional): Causal filter order; defaults to ``4``.
         """
         self.station = station.upper()
         self.channel = channel.upper()
@@ -206,24 +199,43 @@ class RSAM:
         )
 
         self._filtered: bool = False
-        self._lower_freq = lower_freq
-        self._higher_freq = higher_freq
-        self._corners = corners
-        if filter_enabled:
-            if lower_freq is None or higher_freq is None:
+        self._lower_freq: float | None = None
+        self._higher_freq: float | None = None
+        self._corners: int = 4
+
+    @classmethod
+    def from_config(cls, config: RsamConfig) -> Self:
+        """Restore a processor and its optional filter from saved settings.
+
+        Args:
+            config (RsamConfig): Constructor and optional bandpass settings.
+
+        Returns:
+            Self: A processor with the saved filter applied through ``filter()``.
+
+        Raises:
+            ValueError: If enabled filtering has missing or invalid settings.
+
+        Example:
+            >>> processor = RSAM.from_config(RsamConfig.load("config.yaml"))
+        """
+        processor = cls(**config.to_init_kwargs())
+        if config.filter_enabled:
+            if config.lower_freq is None or config.higher_freq is None:
                 raise ValueError(
                     "Enabled filtering requires both passband frequencies."
                 )
-            self.filter(lower_freq, higher_freq, corners)
+            processor.filter(config.lower_freq, config.higher_freq, config.corners)
+        return processor
 
     @property
     def config(self) -> RsamConfig:
         """A snapshot of the processor's current constructor and filter settings.
 
         Example:
-            >>> restored = RSAM(**processor.config.to_init_kwargs())
+            >>> restored = RSAM.from_config(processor.config)
         """
-        return RsamConfig(
+        config = RsamConfig(
             station=self.station,
             channel=self.channel,
             location=self.location,
@@ -240,11 +252,14 @@ class RSAM:
             overwrite=self.overwrite,
             n_jobs=self.n_jobs,
             verbose=self.verbose,
-            filter_enabled=self._filtered,
-            lower_freq=self._lower_freq,
-            higher_freq=self._higher_freq,
-            corners=self._corners,
         )
+
+        if self._filtered:
+            config.filter_enabled = True
+            config.lower_freq = self._lower_freq
+            config.higher_freq = self._higher_freq
+            config.corners = self._corners
+        return config
 
     @staticmethod
     def _resolve_n_jobs(n_jobs: int) -> int:
@@ -428,10 +443,10 @@ class RSAM:
                 logger.info(f"{date_str} :: Filtered")
 
         series = self.to_series(stream[0]).resample(self.window)
-        df = series.agg(self.metrics).round(3)
+        df = series.agg({metric: metric for metric in self.metrics}).round(3)
 
         # Pass if df has no data to process (all columns are NaN)
-        if df.empty or df.isna().all(axis=None):
+        if df.empty or df.isna().all().all():
             if self.verbose:
                 logger.info(f"{date_str} :: DF is empty. CSV not save.")
             return pd.DataFrame()
@@ -657,6 +672,7 @@ class RSAM:
         )
         self.output_file = None
 
+        results: list[_JobResult] = []
         if self.n_jobs == 1:
             results = [self._run_job(*job) for job in self.jobs]
         else:
@@ -681,12 +697,15 @@ class RSAM:
             # Concatenate once to avoid repeatedly copying a growing table.
             self.df = pd.concat(frames)
 
-        self.output_file = os.path.join(
+        output_file = os.path.join(
             self.filtered_dir,
             f"{self.nslc}_{self.start_date:%Y-%m-%d}_{self.end_date:%Y-%m-%d}.csv",
         )
-        self.df.to_csv(self.output_file)
-        logger.info(f"Combined statistics saved to {self.output_file}")
+
+        self.df.to_csv(output_file)
+        logger.info(f"Combined statistics saved to {output_file}")
+
+        self.output_file = output_file
 
         self.config.save(
             os.path.join(self.filtered_dir, "config.yaml"),
