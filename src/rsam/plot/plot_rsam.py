@@ -76,6 +76,55 @@ class PlotRsam:
 
         self._validate()
 
+    @classmethod
+    def from_csv(
+        cls,
+        csv_file: str | os.PathLike[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+        overwrite: bool = True,
+        verbose: bool = False,
+    ) -> Self:
+        """Load RSAM statistics from CSV and initialize a plotter.
+
+        Args:
+            csv_file (str | os.PathLike[str]): CSV with ``datetime`` and ``mean``
+                columns; ``datetime`` is parsed as the index.
+            start_date (str | None, optional): First date, as in the constructor.
+            end_date (str | None, optional): Last date, as in the constructor.
+            overwrite (bool, optional): Stored overwrite flag; defaults to ``True``.
+            verbose (bool, optional): Enable detailed logging; defaults to ``False``.
+
+        Returns:
+            Self: Initialized plotter with the loaded statistics.
+
+        Raises:
+            FileNotFoundError: If the CSV file does not exist.
+            ValueError: If the CSV has no ``datetime`` column or invalid dates.
+
+        Example:
+            >>> plotter = PlotRsam.from_csv("rsam.csv")
+            >>> figure = plotter.plot().show()
+        """
+        df = pd.read_csv(csv_file)
+
+        if "datetime" not in df.columns:
+            raise ValueError(
+                "'datetime' column must exist in CSV. "
+                f"Your columns: {df.columns.to_list()}"
+            )
+
+        df["datetime"] = pd.to_datetime(df["datetime"])
+        df = df.set_index("datetime")
+
+        return cls(
+            df,
+            start_date=start_date,
+            end_date=end_date,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+
     def _validate(self):
         """Validate required data and date bounds, then slice and sort the rows."""
         if not isinstance(self.df.index, pd.DatetimeIndex):
