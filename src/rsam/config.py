@@ -1,3 +1,5 @@
+"""Serialize RSAM processor settings as YAML or JSON."""
+
 import os
 import json
 from typing import Any, Self, Literal
@@ -28,6 +30,16 @@ def _package_version() -> str:
 
 @dataclass
 class BaseConfig:
+    """Store persistence metadata shared by configuration sections.
+
+    Attributes:
+        version (str): Installed package version, or ``"0.0.0"`` if unavailable.
+        saved_at (str): Local ISO timestamp generated when the instance is created.
+
+    Example:
+        >>> metadata = BaseConfig().to_dict()
+    """
+
     version: str = field(default_factory=_package_version)
     saved_at: str = field(
         default_factory=lambda: datetime.now().isoformat(timespec="seconds")
@@ -39,7 +51,7 @@ class BaseConfig:
         Uses ``dataclasses.asdict`` to recursively serialize all fields.
 
         Returns:
-            dict[str, Any]: A flat dictionary of all field values.
+            dict[str, Any]: A dictionary of recursively serialized field values.
 
         Example:
             >>> RsamConfig(station="OJN").to_dict()["station"]
@@ -77,9 +89,6 @@ class BaseConfig:
         Returns:
             Self: A new instance populated from *data*.
 
-        Raises:
-            ValueError: If ``data`` is not a mapping.
-
         Example:
             >>> RsamConfig.from_dict({"station": "OJN"}).station
             'OJN'
@@ -91,7 +100,33 @@ class BaseConfig:
 
 @dataclass
 class RsamConfig(BaseConfig):
-    """Serializable constructor and optional filter settings for an RSAM processor."""
+    """Store serializable RSAM constructor and optional filter settings.
+
+    Attributes:
+        station (str): Station code; defaults to an empty string.
+        channel (str): Channel code; defaults to an empty string.
+        location (str): Location code; defaults to an empty string.
+        sds_dir (str): SDS archive root; defaults to an empty string.
+        start_date (str): First UTC archive day as ``YYYY-MM-DD``.
+        end_date (str): Last UTC archive day as ``YYYY-MM-DD``.
+        channel_type (str): SDS directory type; defaults to ``"D"``.
+        network (str): Network code; defaults to ``"VG"``.
+        window (str): Aggregation interval; defaults to ``"10min"``.
+        metrics (str | list[str] | None): Requested statistics, or all when None.
+        minimum_completion_ratio (float): Minimum daily coverage; defaults to 0.5.
+        output_dir (str | None): Output root, or the processor's default.
+        root_dir (str | None): Anchor for relative output paths.
+        overwrite (bool): Replace daily CSV files; defaults to ``False``.
+        n_jobs (int): Requested joblib worker count; defaults to ``1``.
+        verbose (bool): Enable detailed logging; defaults to ``False``.
+        filter_enabled (bool): Restore a bandpass filter; defaults to ``False``.
+        lower_freq (float | None): Lower passband frequency in Hz.
+        higher_freq (float | None): Upper passband frequency in Hz.
+        corners (int): Bandpass filter order; defaults to ``4``.
+
+    Example:
+        >>> config = RsamConfig(station="OJN", channel="EHZ", window="10min")
+    """
 
     station: str = ""
     channel: str = ""
@@ -187,7 +222,9 @@ class RsamConfig(BaseConfig):
 
         Raises:
             FileNotFoundError: If *path* does not exist.
-            ValueError: If the extension is unsupported or content is not a mapping.
+            ValueError: If the extension is unsupported or JSON is invalid.
+            yaml.YAMLError: If the YAML content is invalid.
+            AttributeError: If decoded content is not a mapping.
 
         Example:
             >>> config = RsamConfig.load("output/config.json")

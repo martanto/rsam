@@ -10,10 +10,9 @@ Example:
 """
 
 import os
-from typing import Self
+from typing import Self, Literal
 from datetime import datetime
 from functools import cached_property
-from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -30,18 +29,9 @@ from rsam.utils import (
 )
 from rsam.config import RsamConfig
 from rsam.logger import logger
-
-
-METRICS = ["min", "max", "mean", "median", "std"]
-
-
-@dataclass(frozen=True)
-class _JobResult:
-    """Daily statistics and paths for collection in the parent process."""
-
-    output_file: str | None = None
-    missing_file: str | None = None
-    dataframe: pd.DataFrame | None = None
+from rsam.constants import METRICS
+from rsam.plot.plot_rsam import PlotRsam
+from rsam.dataclass.job_result import JobResult
 
 
 class RSAM:
@@ -69,7 +59,9 @@ class RSAM:
         minimum_completion_ratio (float): Minimum daily completeness to process.
         output_dir (str): Resolved output root.
         station_dir (str): Output directory for this channel.
-        filtered_dir (str): Directory for daily CSV files.
+        filtered_dir (str): Directory for combined statistics and configuration.
+        daily_dir (str): Directory for daily CSV files.
+        root_dir (str | None): Anchor used to resolve relative output paths.
         overwrite (bool): Whether existing daily CSV files are replaced.
         n_jobs (int): Effective workers, capped at available CPUs minus two,
             with at least one worker on small machines.
@@ -502,7 +494,7 @@ class RSAM:
         self,
         job_index: int,
         date: datetime,
-    ) -> _JobResult:
+    ) -> JobResult:
         """Process one UTC day without mutating output bookkeeping.
 
         Args:
@@ -510,7 +502,7 @@ class RSAM:
             date (datetime): UTC archive day to process.
 
         Returns:
-            _JobResult: Daily statistics and saved/reused CSV path, a missing
+            JobResult: Daily statistics and saved/reused CSV path, a missing
             input path, or neither when the data does not qualify for output.
         """
         date_str = date.strftime("%Y-%m-%d")
@@ -528,21 +520,21 @@ class RSAM:
                 daily_file, index_col="datetime", parse_dates=["datetime"]
             ).round(3)
             if all(metric in df.columns for metric in self.metrics):
-                return _JobResult(
+                return JobResult(
                     output_file=daily_file, dataframe=df.loc[:, self.metrics]
                 )
 
         filepath = self._get_filepath(date)
         if not os.path.exists(filepath):
             logger.warning(f"{date_str} :: miniSEED file not found: {filepath}")
-            return _JobResult(missing_file=filepath)
+            return JobResult(missing_file=filepath)
 
         df = self.calculate(date, daily_file)
 
         if df.empty:
-            return _JobResult()
+            return JobResult()
 
-        return _JobResult(output_file=daily_file, dataframe=df)
+        return JobResult(output_file=daily_file, dataframe=df)
 
     def _get_filepath(self, date: datetime) -> str:
         """Construct the SDS miniSEED path for one UTC archive day.
@@ -611,13 +603,7 @@ class RSAM:
 
         return stream
 
-    def run(
-        self,
-        plot_as_log: bool = False,
-        plot_rolling_window: str | None = None,
-        plot_day_interval: int = 2,
-        plot_eruption_dates: list[str] | None = None,
-    ) -> Self:
+    def run(self) -> Self:
         """Process all scheduled days and save their combined statistics.
 
         Run sequentially for ``n_jobs=1`` or with joblib's ``loky`` processes
@@ -631,15 +617,10 @@ class RSAM:
         Replace ``df`` with this run's statistics and always write a combined
         ``{nslc}_{start_date}_{end_date}.csv`` under ``filtered_dir``, using
         ``YYYY-MM-DD`` dates. If no data qualifies, save a header-only CSV.
+        Save current settings as ``config.yaml`` alongside the combined CSV.
         Path lists accumulate across calls; combined rows use only this run.
         Unreadable waveforms are logged and skipped; other processing errors
         are logged and propagated to the caller.
-
-        Args:
-            plot_as_log (bool, optional): Reserved; currently unused.
-            plot_rolling_window (str | None, optional): Reserved; currently unused.
-            plot_day_interval (int, optional): Reserved; currently unused.
-            plot_eruption_dates (list[str] | None, optional): Reserved; unused.
 
         Returns:
             Self: This processor with combined ``df``, its ``output_file`` path,
@@ -672,7 +653,7 @@ class RSAM:
         )
         self.output_file = None
 
-        results: list[_JobResult] = []
+        results: list[JobResult] = []
         if self.n_jobs == 1:
             results = [self._run_job(*job) for job in self.jobs]
         else:
@@ -712,3 +693,82 @@ class RSAM:
         )
 
         return self
+
+    def plot(
+        self,
+        title: str | None = None,
+        y_min: float = 0,
+        y_max: float | None = None,
+        width: int = 12,
+        height: int = 3,
+        x_days_interval: int = 2,
+        eruption_dates: list[str] | None = None,
+        show: bool = True,
+        save: bool = True,
+        dpi: int = 300,
+        file_type: Literal["pdf", "png"] = "png",
+    ) -> PlotRsam:
+        """Build and optionally save a figure from the latest combined statistics.
+
+        Requires nonempty ``df`` with a ``mean`` column, normally populated by
+        ``run()``. Plot centered 6-hour and 24-hour medians alongside the samples.
+
+        Args:
+            title (str | None, optional): Title, defaulting to channel and date range.
+            y_min (float, optional): Lower amplitude limit; defaults to ``0``.
+            y_max (float | None, optional): Upper limit, or 1.05 times the maximum mean.
+            width (int, optional): Figure width in inches; defaults to ``12``.
+            height (int, optional): Figure height in inches; defaults to ``3``.
+            x_days_interval (int, optional): Days between date ticks; defaults to ``2``.
+            eruption_dates (list[str] | None, optional): ``YYYY-MM-DD`` eruption dates;
+                dates outside the combined data range are skipped.
+            show (bool, optional): Call the plotter's figure accessor; defaults to
+                ``True`` and does not open a display window.
+            save (bool, optional): Save under ``filtered_dir`` with the channel and
+                date range as filename; defaults to ``True``.
+            dpi (int, optional): Export resolution; defaults to ``300``.
+            file_type (Literal["pdf", "png"], optional): Format; defaults to ``"png"``.
+
+        Returns:
+            PlotRsam: Configured plotter containing the generated figure.
+
+        Example:
+            >>> plotter = processor.run().plot(save=False)
+            >>> figure = plotter.show()
+        """
+        if self.df.empty:
+            raise ValueError("Please run run() first.")
+
+        plot_rsam = PlotRsam(
+            df=self.df,
+            verbose=self.verbose,
+        ).set_config(
+            title=(
+                title
+                if title
+                else f"RSAM | {self.nslc} | {self.start_date_str} - {self.end_date_str}"
+            ),
+            y_min=y_min,
+            y_max=y_max,
+            width=width,
+            height=height,
+            x_days_interval=x_days_interval,
+        )
+
+        if eruption_dates and len(eruption_dates) > 0:
+            plot_rsam.add_eruptions(eruption_dates)
+
+        plot_rsam.plot()
+
+        if save:
+            plot_rsam.save(
+                output_dir=self.filtered_dir,
+                filename=f"{self.nslc}_{self.start_date:%Y-%m-%d}_{self.end_date:%Y-%m-%d}",
+                dpi=dpi,
+                file_type=file_type,
+            )
+
+        if show:
+            plot_rsam.show()
+
+        return plot_rsam

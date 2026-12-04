@@ -1,3 +1,5 @@
+"""Validate dates, resolve paths, and measure waveform completeness."""
+
 import os
 import re
 from typing import Literal, overload
@@ -17,7 +19,14 @@ def ensure_dir(path: str) -> str:
         path (str): Directory path to create.
 
     Returns:
-        str: The same ``path`` that was passed in.
+        str: The supplied path, including an empty string without creating it.
+
+    Example:
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     created = ensure_dir(os.path.join(directory, "results"))
+        ...     os.path.isdir(created)
+        True
     """
     if path:
         os.makedirs(path, exist_ok=True)
@@ -41,7 +50,7 @@ def to_datetime(date: str | datetime, variable_name: str | None = None) -> datet
     Raises:
         ValueError: If date string is not in YYYY-MM-DD format.
 
-    Examples:
+    Example:
         >>> to_datetime("2025-03-20")
         datetime.datetime(2025, 3, 20, 0, 0)
         >>> to_datetime(datetime(2025, 3, 20))
@@ -94,7 +103,7 @@ def sort_dates(
         list[str] | list[datetime]: Sorted dates as ``YYYY-MM-DD`` strings when
         ``as_datetime`` is ``False``, or as ``datetime`` objects when ``True``.
 
-    Examples:
+    Example:
         >>> sort_dates(["2025-03-20", "2025-01-15", "2025-02-10"])
         ['2025-01-15', '2025-02-10', '2025-03-20']
         >>> sort_dates([datetime(2025, 3, 20), datetime(2025, 1, 15)], as_datetime=True)
@@ -129,7 +138,7 @@ def normalize_dates(
             - start_date_str (str): Start date formatted as YYYY-MM-DD.
             - end_date_str (str): End date formatted as YYYY-MM-DD.
 
-    Examples:
+    Example:
         >>> start, end, start_str, end_str = normalize_dates("2025-01-01", "2025-01-31")
         >>> print(start_str, end_str)
         2025-01-01 2025-01-31
@@ -164,7 +173,7 @@ def validate_date_ranges(
     Raises:
         ValueError: If start_date >= end_date.
 
-    Examples:
+    Example:
         >>> start, end, days = validate_date_ranges("2025-01-01", "2025-01-10")
         >>> print(days)
         9
@@ -212,13 +221,11 @@ def resolve_output_dir(
     Returns:
         str: Resolved absolute or anchored output directory path.
 
-    Examples:
-        >>> resolve_output_dir(None, "/data/project", "output")
-        '/data/project/output'
-        >>> resolve_output_dir("custom", "/data/project", "output")
-        '/data/project/custom'
-        >>> resolve_output_dir("/abs/path", "/data/project", "output")
-        '/abs/path'
+    Example:
+        >>> resolve_output_dir("custom", "project", "output") == os.path.join(
+        ...     "project", "custom"
+        ... )
+        True
     """
     anchor = root_dir if root_dir is not None else os.getcwd()
     if output_dir is None:
@@ -242,7 +249,7 @@ def slugify(text: str, hyphen: str = "-") -> str:
     Returns:
         str: Slugified filename-safe string.
 
-    Examples:
+    Example:
         >>> slugify("Hello World")
         'hello-world'
         >>> slugify("Hello World", hyphen="_")
@@ -276,11 +283,11 @@ def get_completeness(stream_or_trace: Stream | Trace) -> float:
         TypeError: If the input is not a Stream or Trace object.
         ValueError: If the stream contains multiple channels or sampling rates.
 
-    Examples:
-        >>> from obspy import read
-        >>> stream = read()
-        >>> completeness = get_completeness(stream)
-        >>> print(f"Completeness: {completeness:.2%}")
+    Example:
+        >>> trace = Trace(data=np.zeros(86400))
+        >>> trace.stats.sampling_rate = 1.0
+        >>> get_completeness(trace)
+        1.0
     """
     if isinstance(stream_or_trace, Stream):
         stream = stream_or_trace.copy()

@@ -197,3 +197,5 @@ changelogs/
 /.agents
 /.claude
 /.idea
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

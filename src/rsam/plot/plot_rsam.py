@@ -1,0 +1,406 @@
+"""Plot mean amplitude statistics and centered rolling medians."""
+
+import os
+from typing import Self, Literal
+from datetime import datetime
+
+import pandas as pd
+import seaborn as sns
+import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+
+from rsam.utils import ensure_dir, to_datetime
+from rsam.logger import logger
+from rsam.dataclass.config_plot import Legend, Marker, ConfigPlot
+
+
+sns.set_theme(style="whitegrid")
+
+
+class PlotRsam:
+    """Build figures from datetime-indexed mean amplitude statistics.
+
+    The renderer labels amplitudes as counts and does not calibrate input data.
+
+    Attributes:
+        df (pd.DataFrame): Sorted data after optional date selection; requires
+            a ``DatetimeIndex`` and a ``mean`` column.
+        start_date_str (str | None): Requested first date.
+        end_date_str (str | None): Requested last date.
+        start_date (datetime | None): Parsed lower bound at midnight.
+        end_date (datetime | None): Parsed upper bound at 23:59:59.
+        overwrite (bool): Stored flag; saving currently replaces existing files.
+        verbose (bool): Whether to log saves and out-of-range eruption dates.
+        config (ConfigPlot): Current figure appearance settings.
+        eruption_dates (list[datetime]): Eruption markers within the data range.
+        figure (plt.Figure | None): Latest figure, or ``None`` before plotting.
+
+    Example:
+        >>> df = pd.DataFrame(
+        ...     {"mean": [1.0, 2.0]},
+        ...     index=pd.date_range("2025-01-01", periods=2, freq="10min"),
+        ... )
+        >>> figure = PlotRsam(df).plot().show()
+    """
+
+    def __init__(
+        self,
+        df: pd.DataFrame,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        overwrite: bool = True,
+        verbose: bool = False,
+    ):
+        """Validate mean amplitude data and optional date bounds.
+
+        Args:
+            df (pd.DataFrame): Data with a datetime index and a ``mean`` column.
+            start_date (str | None, optional): Inclusive first ``YYYY-MM-DD`` date;
+                its midnight must lie within the data range.
+            end_date (str | None, optional): Inclusive last ``YYYY-MM-DD`` date;
+                its 23:59:59 bound must lie within the data range.
+            overwrite (bool, optional): Stored flag, currently unused when saving.
+            verbose (bool, optional): Enable detailed logging; defaults to ``False``.
+        """
+        self.df = df
+        self.start_date_str = start_date
+        self.end_date_str = end_date
+        self.overwrite = overwrite
+        self.verbose = verbose
+
+        self.start_date: datetime | None = None
+        self.end_date: datetime | None = None
+        self.config = ConfigPlot()
+        self.eruption_dates: list[datetime] = []
+        self.figure: plt.Figure | None = None
+
+        self._validate()
+
+    def _validate(self):
+        """Validate required data and date bounds, then slice and sort the rows."""
+        if not isinstance(self.df.index, pd.DatetimeIndex):
+            raise TypeError(
+                f"DataFrame must contain datetime index. Your index dolumn: {self.df.index.name}"
+            )
+
+        columns = self.df.columns.to_list()
+        if "mean" not in columns:
+            raise ValueError(
+                f"'mean' column must exist in dataframe. Your columns: {columns}"
+            )
+
+        if self.start_date_str:
+            self.start_date = to_datetime(self.start_date_str).replace(
+                hour=0, minute=0, second=0
+            )
+            df_start_date = self.df.index.min()
+            if self.start_date < df_start_date:
+                raise ValueError(
+                    f"Start date {self.start_date_str} is before start date Dataframe {df_start_date}"
+                )
+            self.df = self.df.loc[self.start_date :]
+
+        if self.end_date_str:
+            self.end_date = to_datetime(self.end_date_str).replace(
+                hour=23, minute=59, second=59
+            )
+            df_end_date = self.df.index.max()
+            if self.end_date > df_end_date:
+                raise ValueError(
+                    f"End date {self.end_date_str} is greater than end date Dataframe {df_end_date}"
+                )
+            self.df = self.df.loc[: self.end_date]
+
+        self.df = self.df.sort_index()
+
+        return None
+
+    def set_config(
+        self,
+        title: str | None = None,
+        width: float = 12.0,
+        height: float = 3.0,
+        rolling_window: str = "6h",
+        x_days_interval: int = 2,
+        x_label_fontsize: int = 6,
+        x_label_rotation: int = -15,
+        y_min: float = 0,
+        y_max: float | None = None,
+        marker_symbol: str = "o",
+        marker_size: int = 2,
+        marker_color: str = "black",
+        marker_alpha: float = 0.1,
+        legend_n_cols: int = 4,
+        legend_fontsize: int = 6,
+        legend_frameon: bool = False,
+    ) -> Self:
+        """Replace figure appearance settings and return this plotter.
+
+        Args:
+            title (str | None, optional): Title, or ``None`` for ``"RSAM"``.
+            width (float, optional): Figure width in inches; defaults to ``12``.
+            height (float, optional): Figure height in inches; defaults to ``3``.
+            rolling_window (str, optional): Stored interval; rendering currently
+                uses fixed centered ``6h`` and ``24h`` median windows.
+            x_days_interval (int, optional): Days between major ticks; defaults to ``2``.
+            x_label_fontsize (int, optional): Date tick size in points; defaults to ``6``.
+            x_label_rotation (int, optional): Date rotation in degrees; defaults to ``-15``.
+            y_min (float, optional): Lower amplitude limit; defaults to ``0``.
+            y_max (float | None, optional): Upper limit, or 1.05 times the maximum mean.
+            marker_symbol (str, optional): Scatter symbol; defaults to ``"o"``.
+            marker_size (int, optional): Scatter area in points squared; defaults to ``2``.
+            marker_color (str, optional): Scatter color; defaults to ``"black"``.
+            marker_alpha (float, optional): Scatter opacity; defaults to ``0.1``.
+            legend_n_cols (int, optional): Legend columns; defaults to ``4``.
+            legend_fontsize (int, optional): Legend text size in points; defaults to ``6``.
+            legend_frameon (bool, optional): Draw legend frame; defaults to ``False``.
+
+        Returns:
+            Self: This plotter with replacement configuration.
+
+        Example:
+            >>> plotter = PlotRsam(df).set_config(title="OJN", y_max=100)
+        """
+        self.config = ConfigPlot(
+            title=title,
+            width=width,
+            height=height,
+            rolling_window=rolling_window,
+            x_days_interval=x_days_interval,
+            x_label_fontsize=x_label_fontsize,
+            x_label_rotation=x_label_rotation,
+            y_min=y_min,
+            y_max=y_max,
+            marker=Marker(
+                symbol=marker_symbol,
+                size=marker_size,
+                color=marker_color,
+                alpha=marker_alpha,
+            ),
+            legend=Legend(
+                n_cols=legend_n_cols,
+                fontsize=legend_fontsize,
+                frameon=legend_frameon,
+            ),
+        )
+        return self
+
+    def add_eruptions(self, dates: list[str]) -> Self:
+        """Append eruption markers that fall within the selected data range.
+
+        Out-of-range dates are skipped, with warnings when verbose logging is enabled.
+
+        Args:
+            dates (list[str]): Eruption dates as ``YYYY-MM-DD`` strings.
+
+        Returns:
+            Self: This plotter with additional eruption markers.
+
+        Raises:
+            ValueError: If a date cannot be parsed.
+
+        Example:
+            >>> plotter = PlotRsam(df).add_eruptions(["2025-01-01"])
+        """
+
+        def _to_datetime(_dates: list[str]) -> list[datetime]:
+            __dates: list[datetime] = []
+            df_start_date = self.df.index.min()
+            df_end_date = self.df.index.max()
+            for _date in _dates:
+                try:
+                    __date = to_datetime(_date)
+                    if df_start_date <= __date <= df_end_date:
+                        __dates.append(__date)
+                    elif self.verbose:
+                        logger.warning(
+                            f"Eruption date {_date} is not in Dataframe date range "
+                            f"{df_start_date} to {df_end_date}"
+                        )
+                    else:
+                        continue
+
+                except Exception as e:
+                    raise ValueError(f"{_date} is not a valid date") from e
+
+            return __dates
+
+        self.eruption_dates.extend(_to_datetime(dates))
+
+        return self
+
+    def plot(self) -> Self:
+        """Create a scatter plot with centered 6-hour and 24-hour medians.
+
+        Scatter points use the fixed legend label ``"10min"`` regardless of input
+        spacing. Store the figure and close its pyplot manager without displaying it.
+
+        Returns:
+            Self: This plotter with the new figure stored in ``figure``.
+
+        Example:
+            >>> plotter = PlotRsam(df).plot()
+        """
+        df = self.df
+        title = "RSAM" if self.config.title is None else self.config.title
+        y_max = (
+            df["mean"].max() * 1.05 if self.config.y_max is None else self.config.y_max
+        )
+
+        fig, ax = plt.subplots(
+            nrows=1,
+            ncols=1,
+            figsize=(self.config.width, self.config.height),
+            sharex=True,
+            tight_layout=True,
+        )
+
+        ax.scatter(
+            x=df.index,
+            y=df["mean"],
+            marker=self.config.marker.symbol,
+            color=self.config.marker.color,
+            s=self.config.marker.size,
+            alpha=self.config.marker.alpha,
+            label="10min",
+        )
+
+        ax.plot(
+            df.index,
+            df["mean"].rolling(window="6h", center=True).median(),
+            alpha=0.8,
+            color="tab:red",
+            linestyle="-.",
+            linewidth=2,
+            label="Median 6h",
+        )
+
+        ax.plot(
+            df.index,
+            df["mean"].rolling(window="24h", center=True).median(),
+            color="tab:blue",
+            linestyle="-.",
+            linewidth=2,
+            label="Median 24h",
+        )
+
+        if len(self.eruption_dates) > 0:
+            label_used = False
+            for eruption_date in self.eruption_dates:
+                ax.axvline(
+                    x=eruption_date,  # ty:ignore[invalid-argument-type]
+                    color="red",
+                    linewidth=1.0,
+                    linestyle="--",
+                    label=None if label_used else "Eruption",
+                )
+                label_used = True
+
+                ax.text(
+                    x=eruption_date,  # ty:ignore[invalid-argument-type]
+                    y=0.02,
+                    s=eruption_date.strftime("%Y-%m-%d"),
+                    transform=ax.get_xaxis_transform(),
+                    rotation=90,
+                    va="bottom",
+                    ha="right",
+                    fontsize=8,
+                    color="black",
+                    zorder=100,
+                )
+
+        ax.xaxis.set_major_locator(
+            mdates.DayLocator(interval=self.config.x_days_interval)
+        )
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
+
+        tick_labels = ax.get_xticklabels(which="major")
+        for label in tick_labels:
+            label.set(
+                rotation=self.config.x_label_rotation,
+                horizontalalignment="left",
+                fontsize=self.config.x_label_fontsize,
+            )
+
+        ax.set_xlim(df.index.min(), df.index.max())
+        ax.set_ylim(self.config.y_min, y_max)
+        ax.set_ylabel("Count", fontsize=8)
+        ax.tick_params(labelsize=6)
+        ax.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.7)
+
+        ax.set_title(title, fontsize=10)
+        ax.legend(
+            loc="upper left",
+            fontsize=self.config.legend.fontsize,
+            frameon=self.config.legend.frameon,
+            ncol=self.config.legend.n_cols,
+        )
+
+        self.figure = fig
+
+        plt.close()
+
+        return self
+
+    def save(
+        self,
+        output_dir: str | None = None,
+        filename: str | None = None,
+        dpi: int = 300,
+        file_type: Literal["pdf", "png"] = "png",
+    ) -> str:
+        """Save the latest figure, replacing an existing destination file.
+
+        Call ``plot()`` before saving.
+
+        Args:
+            output_dir (str | None, optional): Destination directory, created if
+                needed; defaults to ``output/figures`` under the current directory.
+            filename (str | None, optional): Filename without extension; defaults
+                to ``RSAM_{first_date}_{last_date}`` using the selected data range.
+            dpi (int, optional): Export resolution; defaults to ``300``.
+            file_type (Literal["pdf", "png"], optional): Format; defaults to ``"png"``.
+
+        Returns:
+            str: Saved figure path.
+
+        Example:
+            >>> path = PlotRsam(df).plot().save(filename="station_rsam")
+        """
+        if self.figure is None:
+            raise ValueError("Please run plot() first.")
+
+        df_start_date = self.df.index.min().strftime("%Y-%m-%d")
+        df_end_date = self.df.index.max().strftime("%Y-%m-%d")
+
+        if output_dir is None:
+            output_dir = os.path.join(os.getcwd(), "output", "figures")
+
+        if filename is None:
+            filename = f"RSAM_{df_start_date}_{df_end_date}"
+
+        ensure_dir(output_dir)
+        filepath = os.path.join(output_dir, f"{filename}.{file_type}")
+
+        self.figure.savefig(filepath, dpi=dpi)
+
+        if self.verbose:
+            logger.info(f"Saved figure to {filepath}")
+
+        return filepath
+
+    def show(self) -> plt.Figure:
+        """Return the latest figure for display by the caller.
+
+        Call ``plot()`` first; this method does not open a display window.
+
+        Returns:
+            plt.Figure: The stored Matplotlib figure.
+
+        Example:
+            >>> figure = PlotRsam(df).plot().show()
+        """
+        if self.figure is None:
+            raise ValueError("Please run plot() first.")
+
+        return self.figure

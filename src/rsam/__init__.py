@@ -1,3 +1,5 @@
+"""Expose the RSAM processor and installed package metadata."""
+
 from importlib.metadata import version
 
 from rsam.rsam import RSAM

@@ -8,8 +8,9 @@ def main():
         location="00",
         network="VG",
         start_date="2025-01-01",
-        end_date="2025-01-07",
+        end_date="2025-01-31",
         sds_dir=r"D:\Data\OJN",
+        overwrite=False,
         n_jobs=4,
         verbose=True,
     )
@@ -19,7 +20,7 @@ def main():
         higher_freq=16,
     )
 
-    rsam.run()
+    rsam.run().plot()
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ sinks:
 
 - **Console** (stderr): coloured output at ``INFO`` level by default. Every
   record is shown, regardless of category.
-- **General log file** (``logs/forecast_YYYY-MM-DD.log``): ``DEBUG`` and above,
+- **General log file** (``logs/rsam_YYYY-MM-DD.log``): ``DEBUG`` and above,
   rotated daily, retained for 30 days, compressed to ZIP. Only *uncategorised*
   records land here — records tagged with a known category are routed to
   their dedicated file instead (see below).
@@ -26,7 +26,7 @@ processes. If the ``DISABLE_LOGGING`` environment variable is set to ``"1"``
 
 Key exports:
     - ``logger``: The configured `loguru` ``Logger`` instance — import this
-      directly via ``from eruption_forecast.logger import logger``.
+      directly via ``from rsam.logger import logger``.
     - ``get_logger()``: Returns the same logger instance.
     - ``get_category_logger(category)``: Returns a category-bound logger so
       callers can emit records that get routed to a dedicated file.
@@ -191,6 +191,8 @@ def get_logger():
 
     Returns:
         loguru.Logger: The configured logger instance with console and file handlers.
+    Example:
+        >>> log = get_logger()
     """
     return logger
 
@@ -201,7 +203,7 @@ def get_category_logger(category: str):
     Records emitted via the returned logger carry ``extra["category"] = category``,
     which routes them to ``logs/{category}_YYYY-MM-DD.log`` when the category
     is registered (either at import time or via :func:`register_error_category`)
-    and excludes them from ``forecast_*.log`` / ``errors_*.log``. Records for
+    and excludes them from ``rsam_*.log`` / ``errors_*.log``. Records for
     unregistered categories fall through the exclusion filter and land in the
     general log — call :func:`register_error_category` first to create the
     dedicated sink.
@@ -211,6 +213,8 @@ def get_category_logger(category: str):
 
     Returns:
         loguru.Logger: A category-bound loguru logger.
+    Example:
+        >>> log = get_category_logger("telegram")
     """
     return logger.bind(category=category)
 
@@ -238,6 +242,8 @@ def register_error_category(
             Defaults to ``"WARNING"``.
         retention (str): Retention passed through to loguru
             (e.g. ``"90 days"``). Defaults to the error-log retention.
+    Example:
+        >>> register_error_category("processing", level="ERROR")
     """
     _ERROR_CATEGORIES[name] = {"level": level, "retention": retention}
     _configure_handlers(DEFAULT_LOG_DIR)
@@ -253,6 +259,8 @@ def set_log_level(level: str) -> None:
         level (str): Desired log level for the console handler. One of
             ``"DEBUG"``, ``"INFO"``, ``"WARNING"``, ``"ERROR"``, or
             ``"CRITICAL"``. Case-insensitive.
+    Example:
+        >>> set_log_level("WARNING")
     """
     _configure_handlers(DEFAULT_LOG_DIR, console_level=level)
 
@@ -266,6 +274,8 @@ def set_log_directory(log_dir: str) -> None:
     Args:
         log_dir (str): Absolute or relative path to the new log directory.
             Created automatically if it does not exist.
+    Example:
+        >>> set_log_directory("output/logs")
     """
     global DEFAULT_LOG_DIR
     DEFAULT_LOG_DIR = os.path.abspath(log_dir)
@@ -278,6 +288,8 @@ def disable_logging() -> None:
 
     Remove all active loguru handlers so no messages are written to the
     console or log files. Call :func:`enable_logging` to restore handlers.
+    Example:
+        >>> disable_logging()
     """
     global _logging_enabled
     _logging_enabled = False
@@ -290,6 +302,8 @@ def enable_logging() -> None:
 
     Restore console and file handlers using the current ``DEFAULT_LOG_DIR``.
     Has no effect if logging is already enabled.
+    Example:
+        >>> enable_logging()
     """
     global _logging_enabled
     if not _logging_enabled:
