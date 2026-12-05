@@ -1,5 +1,11 @@
 # rsam
 
+[![Version](https://img.shields.io/pypi/v/rsam?label=version)](https://pypi.org/project/rsam/)
+[![Python](https://img.shields.io/pypi/pyversions/rsam?label=python)](https://pypi.org/project/rsam/)
+[![License](https://img.shields.io/pypi/l/rsam?label=license)](https://pypi.org/project/rsam/)
+[![Status](https://img.shields.io/badge/status-active%20development-orange)](https://github.com/martanto/rsam)
+[![Downloads](https://static.pepy.tech/personalized-badge/rsam?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLUE&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/rsam)
+
 Calculate Real-time Seismic Amplitude Measurement (RSAM) and related amplitude
 statistics from daily seismic waveforms in an SDS archive. Use Python or the
 command line to process a date range, today's data, or recent days.
@@ -159,15 +165,15 @@ data/sds/
                 └── VG.OJN..EHZ.D.2025.001
 ```
 
-| Part | Meaning | Example |
-| --- | --- | --- |
-| `NET` | Network code | `VG` |
-| `STA` | Station code | `OJN` |
-| `LOC` | Location code; may be empty | `""` or `"00"` |
-| `CHA` | Channel code | `EHZ` |
-| `TYPE` | SDS type, configured with `channel_type` / `--channel-type` | `D` |
-| `YEAR` | Four-digit UTC year | `2025` |
-| `DDD` | Three-digit day of year, from `001` to `366` | `001` |
+| Part   | Meaning                                                     | Example        |
+| ------ | ----------------------------------------------------------- | -------------- |
+| `NET`  | Network code                                                | `VG`           |
+| `STA`  | Station code                                                | `OJN`          |
+| `LOC`  | Location code; may be empty                                 | `""` or `"00"` |
+| `CHA`  | Channel code                                                | `EHZ`          |
+| `TYPE` | SDS type, configured with `channel_type` / `--channel-type` | `D`            |
+| `YEAR` | Four-digit UTC year                                         | `2025`         |
+| `DDD`  | Three-digit day of year, from `001` to `366`                | `001`          |
 
 An empty location preserves the double dot in `VG.OJN..EHZ`; location `00`
 uses `VG.OJN.00.EHZ`. Quote paths with spaces, for example
@@ -199,11 +205,11 @@ is a separate call. Only `calculate` accepts the CLI `--plot` option.
 
 ## Documentation
 
-| Document | Contents |
-| --- | --- |
-| [Wiki home](wiki/Home.md) | Requirements, installation, workflow, SDS layout, and outputs |
+| Document                               | Contents                                                        |
+| -------------------------------------- | --------------------------------------------------------------- |
+| [Wiki home](wiki/Home.md)              | Requirements, installation, workflow, SDS layout, and outputs   |
 | [API reference](wiki/API-Reference.md) | Public Python APIs, argument types, defaults, and return values |
-| [CLI reference](wiki/CLI-Reference.md) | All commands, options, configuration files, and examples |
+| [CLI reference](wiki/CLI-Reference.md) | All commands, options, configuration files, and examples        |
 
 These pages are also available on the [GitHub Wiki](https://github.com/martanto/rsam/wiki).
 
