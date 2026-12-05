@@ -204,21 +204,28 @@ class RSAM:
         self._corners: int = 4
 
     @classmethod
-    def from_config(cls, config: RsamConfig) -> Self:
+    def from_config(cls, config: RsamConfig | str | os.PathLike[str]) -> Self:
         """Restore a processor and its optional filter from saved settings.
 
         Args:
-            config (RsamConfig): Constructor and optional bandpass settings.
+            config (RsamConfig | str | os.PathLike[str]): Constructor and optional
+                bandpass settings, or a path to a saved YAML or JSON config file,
+                including ``config.yaml`` written by ``run()``.
 
         Returns:
             Self: A processor with the saved filter applied through ``filter()``.
 
         Raises:
+            FileNotFoundError: If the configuration file does not exist.
             ValueError: If enabled filtering has missing or invalid settings.
+                Also raised for unsupported file extensions or nonmapping content.
 
         Example:
-            >>> processor = RSAM.from_config(RsamConfig.load("config.yaml"))
+            >>> processor = RSAM.from_config("config.yaml")
         """
+        if isinstance(config, (str, os.PathLike)):
+            config = RsamConfig.load(os.fspath(config))
+
         processor = cls(**config.to_init_kwargs())
         if config.filter_enabled:
             if config.lower_freq is None or config.higher_freq is None:

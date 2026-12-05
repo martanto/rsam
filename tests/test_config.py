@@ -76,6 +76,29 @@ def test_run_saves_current_settings_in_a_named_config_file(tmp_path, monkeypatch
     assert pd.read_csv(processor.output_file).columns.tolist() == ["datetime", "mean"]
 
 
+@pytest.mark.parametrize("as_string", [False, True])
+@pytest.mark.parametrize("filtered", [False, True])
+def test_from_config_accepts_path_saved_by_run(tmp_path, as_string, filtered):
+    processor = make_processor(tmp_path, metrics="mean", window="5min")
+    if filtered:
+        processor.filter(0.05, 0.4, corners=2)
+    processor.run()
+    path = Path(processor.filtered_dir) / "config.yaml"
+
+    restored = RSAM.from_config(str(path) if as_string else path)
+
+    assert restored.config.to_init_kwargs() == processor.config.to_init_kwargs()
+    assert restored.config.filter_enabled == filtered
+    assert restored.config.lower_freq == processor.config.lower_freq
+    assert restored.config.higher_freq == processor.config.higher_freq
+    assert restored.config.corners == processor.config.corners
+
+
+def test_from_config_missing_file_raises(tmp_path):
+    with pytest.raises(FileNotFoundError, match="Config file not found"):
+        RSAM.from_config(tmp_path / "missing.yaml")
+
+
 def test_relative_root_does_not_change_output_path_on_replay(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     processor = RSAM(

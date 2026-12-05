@@ -210,6 +210,11 @@ uses `VG.OJN.00.EHZ`. Quote paths with spaces, for example
 records the filter and window. If no data qualifies, the combined CSV contains
 column headers only.
 
+Restore these settings, including the optional filter, directly from the saved
+file with `processor = RSAM.from_config("path/to/config.yaml")`. This also accepts
+a `pathlib.Path` or an existing `RsamConfig` instance. Call `processor.run()` to
+process the configured dates again.
+
 Plot the `mean` column from an existing combined CSV:
 
 ```python
