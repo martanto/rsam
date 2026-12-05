@@ -382,28 +382,10 @@ class RSAM:
         date = to_datetime(date).replace(hour=0, minute=0, second=0, microsecond=0)
         date_str = date.strftime("%Y-%m-%d")
 
-        stream = self._get_stream(date).copy()
-
-        day_start = UTCDateTime(date)
-        day_end = day_start + 86400
-        stream.trim(starttime=day_start, endtime=day_end, nearest_sample=False)
-        for trace in stream:
-            if trace.stats.npts and trace.stats.endtime >= day_end:
-                trace.data = trace.data[:-1]
-            trace.data = np.ma.masked_invalid(np.ma.asarray(trace.data, dtype=float))
-        stream = Stream([trace for trace in stream if trace.stats.npts])
+        stream = self._get_stream(date)
 
         if len(stream) == 0:
             return pd.DataFrame()
-
-        n_traces = len(stream)
-        if n_traces > 1:
-            stream.merge(method=0, fill_value=None)
-            if self.verbose:
-                logger.info(f"{date_str} :: {n_traces} traces merged.")
-
-        if len(stream) != 1:
-            raise ValueError("Expected one channel with a consistent sampling rate.")
 
         completeness = get_completeness(stream[0])
         if completeness < self.minimum_completion_ratio:
@@ -430,14 +412,17 @@ class RSAM:
                 corners=self._corners,
                 zerophase=False,
             )
+
             trace = stream[0]
             filtered_data = np.ma.masked_all(trace.stats.npts, dtype=float)
+
             for segment in segments:
                 offset = round(
                     (segment.stats.starttime - trace.stats.starttime)
                     * trace.stats.sampling_rate
                 )
                 filtered_data[offset : offset + segment.stats.npts] = segment.data
+
             trace.data = filtered_data
             if self.verbose:
                 logger.info(f"{date_str} :: Filtered")
@@ -572,15 +557,23 @@ class RSAM:
         return filepath
 
     def _get_stream(self, date: datetime) -> Stream:
-        """Read a day's source waveform without altering path bookkeeping.
+        """Read, trim, and merge one UTC day's waveform.
+
+        Keep the half-open UTC day and mask non-finite samples before merging.
+        Gaps and conflicting overlaps remain masked; no samples are filled.
+        Path bookkeeping is unchanged.
 
         Args:
             date (datetime): UTC archive day to load.
 
         Returns:
-            Stream: Source traces, or an empty stream when the file is missing
-            or cannot be read.
+            Stream: One merged trace, or an empty stream when the file is
+            missing, unreadable, or has no samples in the requested day.
+
+        Raises:
+            ValueError: Traces do not share one channel and sampling rate.
         """
+        date = date.replace(hour=0, minute=0, second=0, microsecond=0)
         date_str = date.strftime("%Y-%m-%d")
 
         filepath = self._get_filepath(date)
@@ -595,19 +588,27 @@ class RSAM:
             logger.error(f"{date_str} :: Cannot read {filepath}. error: {e}")
             return Stream()
 
-        if len(stream) == 0:
-            logger.warning(f"{date_str} :: No traces found in {filepath}")
-        elif self.verbose:
-            trace: Trace = stream[0]
-            n_samples = len(trace.data)
-            sampling_rate = trace.stats.sampling_rate
-            duration = n_samples / sampling_rate if sampling_rate > 0 else 0
+        day_start = UTCDateTime(date)
+        day_end = day_start + 86400
+        stream.trim(starttime=day_start, endtime=day_end, nearest_sample=False)
+        for trace in stream:
+            if trace.stats.npts and trace.stats.endtime >= day_end:
+                trace.data = trace.data[:-1]
+            trace.data = np.ma.masked_invalid(np.ma.asarray(trace.data, dtype=float))
+        stream = Stream([trace for trace in stream if trace.stats.npts])
 
-            logger.info(f"{date_str} :: Stream loaded successfully")
-            logger.info(
-                f"{date_str} :: {len(stream)} trace(s), {n_samples} samples, "
-                f"{float(duration):.1f}s duration @ {sampling_rate}Hz."
-            )
+        if not stream:
+            logger.warning(f"{date_str} :: No samples found in {filepath} for this day")
+            return stream
+
+        n_traces = len(stream)
+        if n_traces > 1:
+            stream.merge(method=0, fill_value=None)
+            if self.verbose:
+                logger.info(f"{date_str} :: {n_traces} traces merged.")
+
+        if len(stream) != 1:
+            raise ValueError("Expected one channel with a consistent sampling rate.")
 
         return stream
 

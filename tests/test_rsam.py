@@ -70,6 +70,54 @@ def assert_daily_amplitudes(frame, date="2025-01-01"):
     pd.testing.assert_frame_equal(frame, expected, check_freq=False)
 
 
+def mock_waveforms(processor, monkeypatch, stream):
+    """Supply raw traces while exercising the loader's preprocessing."""
+    write_day(processor)
+    monkeypatch.setattr("rsam.rsam.read", lambda path: stream.copy())
+
+
+@pytest.mark.parametrize("outside_day", [False, True])
+def test_loader_returns_empty_when_no_samples_in_day(
+    processor, monkeypatch, outside_day
+):
+    stream = Stream()
+    if outside_day:
+        stream.append(synthetic_trace(processor, np.ones(4), start="2025-01-02"))
+    mock_waveforms(processor, monkeypatch, stream)
+
+    assert not processor._get_stream(datetime(2025, 1, 1))
+    assert processor.calculate("2025-01-01").empty
+
+
+def test_loader_merges_before_returning(processor, monkeypatch):
+    stream = Stream(
+        [
+            synthetic_trace(processor, np.array([-2, 2], dtype=np.int32)),
+            synthetic_trace(
+                processor,
+                np.array([-2, 2], dtype=np.int32),
+                start="2025-01-01T00:00:04",
+            ),
+        ]
+    )
+    original = stream.copy()
+    mock_waveforms(processor, monkeypatch, stream)
+
+    loaded = processor._get_stream(datetime(2025, 1, 1, 12))
+
+    assert len(loaded) == 1
+    assert loaded[0].stats.npts == 6
+    assert np.ma.getmaskarray(loaded[0].data).tolist() == [
+        False,
+        False,
+        True,
+        True,
+        False,
+        False,
+    ]
+    assert stream == original
+
+
 def test_calculate_returns_frame_and_saves_csv(processor, tmp_path):
     source = write_day(processor)
     original = source.read_bytes()
@@ -311,7 +359,7 @@ def test_metrics_are_rounded_after_aggregation(processor, tmp_path, monkeypatch)
         data=np.array([-1.2344, 1.2344, -1.2344, 1.2344, -1.2354, 1.2354]),
         header={"starttime": UTCDateTime("2025-01-01"), "sampling_rate": 1.0},
     )
-    monkeypatch.setattr(processor, "_get_stream", lambda date: Stream([trace.copy()]))
+    mock_waveforms(processor, monkeypatch, Stream([trace]))
     output = tmp_path / "rounded.csv"
 
     frame = processor.calculate("2025-01-01", str(output))
@@ -414,7 +462,7 @@ def test_nonfinite_and_masked_samples_do_not_discard_valid_data(
         data = np.array([-2.0, 2.0, missing, -2.0, 2.0])
     trace = synthetic_trace(processor, data)
     original = trace.copy()
-    monkeypatch.setattr(processor, "_get_stream", lambda date: Stream([trace]))
+    mock_waveforms(processor, monkeypatch, Stream([trace]))
     if filtered:
         processor.filter(0.05, 0.4, corners=2)
 
@@ -441,7 +489,7 @@ def test_conflicting_overlaps_are_missing_and_agreeing_overlaps_count_once(
     )
     stream = Stream([first, conflict])
     original = stream.copy()
-    monkeypatch.setattr(processor, "_get_stream", lambda date: stream)
+    mock_waveforms(processor, monkeypatch, stream)
 
     frame = processor.calculate("2025-01-01")
 
@@ -456,7 +504,7 @@ def test_conflicting_overlaps_are_missing_and_agreeing_overlaps_count_once(
 @pytest.mark.parametrize("filtered", [False, True])
 def test_all_missing_samples_return_empty_result(processor, monkeypatch, filtered):
     trace = synthetic_trace(processor, np.full(10, np.nan))
-    monkeypatch.setattr(processor, "_get_stream", lambda date: Stream([trace]))
+    mock_waveforms(processor, monkeypatch, Stream([trace]))
     processor.minimum_completion_ratio = 0
     if filtered:
         processor.filter(0.05, 0.4)
@@ -466,7 +514,7 @@ def test_all_missing_samples_return_empty_result(processor, monkeypatch, filtere
 
 def test_complete_zero_waveform_is_valid(processor, monkeypatch):
     trace = synthetic_trace(processor, np.zeros(86400, dtype=np.int32))
-    monkeypatch.setattr(processor, "_get_stream", lambda date: Stream([trace]))
+    mock_waveforms(processor, monkeypatch, Stream([trace]))
     processor.minimum_completion_ratio = 1.0
 
     frame = processor.calculate("2025-01-01")
@@ -610,7 +658,7 @@ def test_missing_edge_windows_preserve_their_timestamps(
     data = np.ma.masked_all(1800)
     data[600:1200] = np.tile([-2, 2], 300)
     trace = synthetic_trace(processor, data)
-    monkeypatch.setattr(processor, "_get_stream", lambda date: Stream([trace]))
+    mock_waveforms(processor, monkeypatch, Stream([trace]))
     if filtered:
         processor.filter(0.05, 0.4, corners=2)
 
