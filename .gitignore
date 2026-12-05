@@ -184,7 +184,6 @@ cython_debug/
 *.png
 *.ipynb
 output*
-/.idea
 
 # Cache and log directories (anywhere in the tree)
 .cache/
