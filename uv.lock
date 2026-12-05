@@ -2816,10 +2816,10 @@ dev = [
 requires-dist = [
     { name = "click", specifier = ">=8.5.0" },
     { name = "joblib", specifier = ">=1.6.0" },
-    { name = "loguru", specifier = ">=0.7.3" },
-    { name = "matplotlib", specifier = ">=3.10.9" },
+    { name = "loguru", specifier = ">=0.8.0" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.4.6" },
-    { name = "obspy", specifier = ">=1.5.0" },
+    { name = "obspy", specifier = ">=1.5.2" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=3.0.2" },
     { name = "pyyaml", specifier = ">=6.0.4" },
