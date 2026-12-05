@@ -36,7 +36,8 @@ which includes instructions for Windows, macOS, and Linux.
 ### From PyPI
 
 The package is available on [PyPI](https://pypi.org/project/rsam/).
-Install it with pip in your activated Python environment:
+Install it with pip in your activated Python environment (a virtual environment
+is recommended):
 
 ```shell
 pip install rsam
@@ -56,6 +57,10 @@ For standalone command-line use, install it as a uv tool:
 uv tool install rsam
 rsam --help
 ```
+
+`uv tool install rsam` creates an isolated environment for the command-line tool.
+`pip install rsam` installs into the active Python environment, making both the
+command and Python imports available there.
 
 Use `uv run rsam ...` in a uv project or source checkout. With a pip or uv tool
 installation, use `rsam ...` directly. For Python imports, use `pip install rsam`
@@ -97,6 +102,7 @@ processor = RSAM(
     window="10min",
     metrics=["mean"],
     output_dir="output",
+    n_jobs=2,
 )
 
 # Optional: both bounds are in Hz; the upper bound must be below Nyquist.
@@ -121,7 +127,7 @@ a separate per-window completion threshold. Gaps are not filled with zeros.
 Calculate a date range with an optional bandpass filter:
 
 ```shell
-uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean --lower-freq 1 --higher-freq 10
+uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean --lower-freq 1 --higher-freq 10 --n-jobs 2
 ```
 
 Calculate today, or three days total including today, without plotting:
@@ -144,6 +150,24 @@ saved date bounds. `--days 3` includes today and the two preceding UTC days.
 Existing daily CSVs are reused by default; add `--overwrite` to incorporate new
 samples when repeating a calculation. Today's data can fall below the full-day
 completion threshold, especially early in the day.
+
+### Worker count (`n_jobs` / `--n-jobs`)
+
+`n_jobs` controls how many daily jobs `run()` processes concurrently. It defaults
+to `1`, which runs sequentially. A positive value such as `2` requests that many
+worker processes. Negative values follow joblib conventions: `-1` requests all
+available CPUs, `-2` requests all but one, and so on. `0` is invalid.
+
+All requests are capped at `max(1, cpu_count() - 2)`, using the CPU count available
+to joblib. This reserves two CPUs when possible; even `-1` obeys the cap. For
+example, on eight available CPUs, both `n_jobs=8` and `n_jobs=-1` use six workers.
+On machines with three or fewer available CPUs, processing stays sequential.
+The effective worker count is available as `processor.n_jobs`.
+
+Use `n_jobs=2` in Python, `--n-jobs 2` on the command line, or `n_jobs: 2` in a
+YAML configuration. Parallel processing operates across days, so a single-day
+request has only one daily job to process. Each worker limits supported native
+thread pools to one thread.
 
 ## SDS directory
 

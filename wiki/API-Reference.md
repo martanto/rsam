@@ -45,8 +45,18 @@ Import with `from rsam import RSAM`.
 | `n_jobs` | `int` | `1` | Nonzero joblib worker request; negative values follow joblib conventions. |
 | `verbose` | `bool` | `False` | Log detailed processing progress. |
 
-Workers are capped at `max(1, cpu_count() - 2)`. `1` runs sequentially. With
-`n_jobs=-1`, the request starts from all available CPUs and is still capped.
+`n_jobs` controls concurrent daily jobs in `run()`. The default `1` runs
+sequentially; positive values request that many worker processes. Negative values
+follow joblib conventions: `-1` requests all available CPUs, `-2` all but one,
+and so on. `0` raises `ValueError`.
+
+Workers are capped at `max(1, cpu_count() - 2)`, using joblib's available CPU
+count, even for negative requests. On eight available CPUs, `n_jobs=8` and
+`n_jobs=-1` both resolve to six workers; on three or fewer CPUs, processing stays
+sequential. `processor.n_jobs` holds the effective count. Parallel processing
+uses joblib's `loky` processes with supported native thread pools limited to one
+thread per worker. A single-day request has only one daily job to process.
+
 Filtering is disabled until `filter()` is called. Frequencies must be finite and
 satisfy `0 < lower_freq < higher_freq`; the upper bound must also be below the
 waveform's Nyquist frequency when processing. `corners` must be a positive integer.

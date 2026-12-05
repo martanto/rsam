@@ -14,7 +14,7 @@ appropriately calibrated input; this package does not remove instrument response
 | Requirement | Details |
 | --- | --- |
 | Python | Version 3.11 or newer |
-| Package installation | uv for a project dependency or standalone CLI tool |
+| Package installation | pip for an active Python environment, or uv for a project dependency or standalone CLI tool |
 | Source installation | Git and uv |
 | Waveforms | Daily miniSEED files in the SDS layout below |
 | Filesystem access | Readable input archive and writable output directory |
@@ -29,7 +29,15 @@ Install uv using the [official installation guide](https://docs.astral.sh/uv/get
 ### From PyPI
 
 The package is available on [PyPI](https://pypi.org/project/rsam/).
-Add it to your uv-managed project:
+Install it with pip in your activated Python environment (preferably a virtual
+environment):
+
+```shell
+pip install rsam
+rsam --version
+```
+
+Or add it to your uv-managed project:
 
 ```shell
 uv add rsam
@@ -43,8 +51,12 @@ uv tool install rsam
 rsam --version
 ```
 
-Examples use `uv run rsam ...` in a uv project or source checkout. With a uv tool
-installation, use `rsam ...` directly. For Python imports, use `uv add rsam`.
+`uv tool install rsam` creates an isolated environment for the command-line tool;
+`pip install rsam` installs into the active Python environment.
+
+Examples use `uv run rsam ...` in a uv project or source checkout. With a pip or
+uv tool installation, use `rsam ...` directly. For Python imports, use
+`pip install rsam` in your Python environment or `uv add rsam` in your project.
 
 ### Source checkout
 
@@ -78,6 +90,7 @@ processor = RSAM(
     metrics=["mean"],
     window="10min",
     output_dir="output",
+    n_jobs=2,
 )
 
 # Optional bandpass; the upper bound must be below half the sample rate.
@@ -93,10 +106,16 @@ if not processor.df.empty:
 `run()` returns the processor. `df` contains the combined statistics, and
 `output_file` holds the combined CSV path. `plot()` returns a `PlotRsam` object.
 
+`n_jobs=2` requests two worker processes for daily jobs. The default `1` runs
+sequentially; `-1` requests all available CPUs, and `0` is invalid. All requests
+are capped at `max(1, cpu_count() - 2)`, so `-1` also reserves two CPUs when
+possible. A single-day request has only one daily job to process. See the
+[API reference](API-Reference#constructor-arguments) for other negative values.
+
 ### Command-line workflow
 
 ```shell
-uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean
+uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean --n-jobs 2
 uv run rsam calculate today --nslc VG.OJN..EHZ --sds-dir data/sds
 uv run rsam calculate previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
 ```

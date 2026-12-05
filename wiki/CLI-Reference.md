@@ -1,7 +1,7 @@
 # CLI reference
 
 Run commands with `uv run rsam ...` in a uv project or source checkout. With a
-uv tool installation, use `rsam ...` directly. See
+pip or uv tool installation, use `rsam ...` directly. See
 [Home](Home#installation) for installation instructions.
 
 All automatically selected dates use **UTC**, including `today` and `previous`.
@@ -118,8 +118,16 @@ For several metrics and parallel processing:
 uv run rsam calculate previous --days 3 --nslc VG.OJN.00.EHZ --sds-dir "D:\Seismic Data\sds" --metric mean --metric max --n-jobs 4 --verbose
 ```
 
-`n_jobs=1` runs sequentially. Worker requests are capped at
-`max(1, cpu_count() - 2)`, including negative requests such as `-1`.
+`--n-jobs 1` (the default) runs sequentially. Positive values request that many
+worker processes for daily jobs. Negative values follow joblib conventions:
+`--n-jobs -1` requests all available CPUs, `--n-jobs -2` all but one, and so on.
+`--n-jobs 0` is invalid.
+
+All requests are capped at `max(1, cpu_count() - 2)`, using joblib's available
+CPU count. This reserves two CPUs when possible, including for `-1`. On eight
+available CPUs, `--n-jobs 8` and `--n-jobs -1` both use six workers; on three or
+fewer CPUs, processing stays sequential. Parallel processing operates across
+days, so a single-day request has only one daily job to process.
 
 ## Configuration files
 
