@@ -222,9 +222,9 @@ class RsamConfig(BaseConfig):
 
         Raises:
             FileNotFoundError: If *path* does not exist.
-            ValueError: If the extension is unsupported or JSON is invalid.
+            ValueError: If the extension is unsupported, JSON is invalid, or
+                decoded content is not a mapping.
             yaml.YAMLError: If the YAML content is invalid.
-            AttributeError: If decoded content is not a mapping.
 
         Example:
             >>> config = RsamConfig.load("output/config.json")
@@ -239,6 +239,10 @@ class RsamConfig(BaseConfig):
             else:
                 data = yaml.safe_load(f)
 
+        if data is not None and not isinstance(data, dict):
+            raise ValueError(
+                "Configuration must be a mapping of setting names to values."
+            )
         return cls.from_dict({} if data is None else data)
 
     @staticmethod

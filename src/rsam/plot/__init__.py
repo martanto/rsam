@@ -1,5 +1,5 @@
-"""Lazy public entry points for static and interactive RSAM plotting.
+"""Plot RSAM statistics with Matplotlib.
 
 Example:
-    >>> from rsam.plot import PlotStatic, PlotInteractive
+    >>> from rsam.plot.plot_rsam import PlotRsam
 """

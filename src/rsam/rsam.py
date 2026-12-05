@@ -109,7 +109,7 @@ class RSAM:
             channel (str): Channel code.
             location (str): Location code.
             start_date (str): First UTC archive day as ``YYYY-MM-DD``.
-            end_date (str): Last UTC archive day, later than ``start_date``.
+            end_date (str): Last UTC archive day, no earlier than ``start_date``.
             sds_dir (str): Input SDS archive root.
             channel_type (str, optional): SDS directory type; defaults to ``D``.
             network (str, optional): Network code; defaults to ``VG``.

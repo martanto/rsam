@@ -155,10 +155,10 @@ def normalize_dates(
 def validate_date_ranges(
     start_date: str | datetime, end_date: str | datetime
 ) -> tuple[datetime, datetime, int]:
-    """Validate date range and ensure start_date is before end_date.
+    """Validate an inclusive date range, allowing a single archive day.
 
     Converts date strings to datetime objects and validates that start_date
-    comes before end_date. Returns the validated dates and duration in days.
+    is no later than end_date. Returns the validated dates and duration in days.
 
     Args:
         start_date (str | datetime): Start date in YYYY-MM-DD format or datetime object.
@@ -171,7 +171,7 @@ def validate_date_ranges(
             - n_days (int): Total number of days between start and end (end - start).
 
     Raises:
-        ValueError: If start_date >= end_date.
+        ValueError: If start_date > end_date.
 
     Example:
         >>> start, end, days = validate_date_ranges("2025-01-01", "2025-01-10")
@@ -186,9 +186,9 @@ def validate_date_ranges(
     start_date_str = start_date.strftime("%Y-%m-%d")
     end_date_str = end_date.strftime("%Y-%m-%d")
 
-    if start_date >= end_date:
+    if start_date > end_date:
         raise ValueError(
-            f"Start date ({start_date_str}) should be less than end date ({end_date_str})"
+            f"Start date ({start_date_str}) must not be later than end date ({end_date_str})"
         )
 
     n_days: int = int((end_date - start_date).days)

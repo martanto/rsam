@@ -1,115 +1,203 @@
 # rsam
 
-Real-time Seismic Amplitude Measurement (RSAM) is a standard tremor metric in volcano monitoring. For each 10-minute sample, it is the mean of the absolute amplitude of the bandpass-filtered velocity signal in that interval. It rises whenever ground motion increases, whether driven by tremor, earthquake swarms, or sustained jetting, and falls when the volcano is quiet.
+Calculate Real-time Seismic Amplitude Measurement (RSAM) and related amplitude
+statistics from daily seismic waveforms in an SDS archive. Use Python or the
+command line to process a date range, today's data, or recent days.
 
-## Command line
+The default window is 10 minutes. Select `mean` for the mean absolute amplitude;
+other supported statistics are `min`, `max`, `median`, and `std`. Filtering is
+optional. Input amplitude units are preserved: instrument counts remain counts,
+and the package does not remove instrument response or calibrate ground velocity.
 
-Install the project with `uv sync`, then calculate statistics for one channel:
+## Requirements
 
-```powershell
-uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir "D:\Data\OJN" --start-date 2025-01-01 --end-date 2025-01-31 --lower-freq 5 --higher-freq 16 --n-jobs 4 --verbose
+- Python **3.11 or newer**.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) for the source-checkout
+  workflow, or a Python environment with pip for the published package.
+- An SDS archive containing daily miniSEED files for the requested channel.
+- Read access to the archive and write access to the output directory.
+- Git when cloning the source repository.
+
+Dependencies, including ObsPy, NumPy, pandas, Matplotlib, and PyYAML, are installed
+automatically. Dependency requirements are defined in [pyproject.toml](pyproject.toml).
+
+## Installation
+
+Install uv using the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/),
+which includes instructions for Windows, macOS, and Linux.
+
+### From PyPI, after publication
+
+The package will be published after this documentation is prepared. Once the
+release is available on PyPI, add it to a uv-managed project:
+
+```shell
+uv add rsam
+uv run rsam --help
 ```
 
-NSLC means `network.station.location.channel`. An empty location is preserved:
-`VG.OJN..EHZ` selects an empty location, while `VG.OJN.00.EHZ` selects `00`.
-Both date bounds are inclusive UTC archive days; the end must follow the start.
-Filtering is optional and requires both frequency bounds in Hz. Amplitudes
-retain the input units; instrument response is not removed.
+Or install it into your Python environment with pip:
 
-Use `--window 10min` to select the aggregation interval, `--metric mean` to
-select a statistic (repeat `--metric` for multiple), `--output-dir` to choose
-the output root, and `--overwrite` to replace cached daily CSVs. By default,
-all supported statistics are calculated and existing daily CSVs are reused.
-`--minimum-completion-ratio` defaults to `0.5` of a full day.
-The command prints the combined CSV path and reports when no data qualifies.
-Add `--plot` to save a PNG figure; the selected metrics must include `mean`.
-Run `uv run rsam calculate --help` for all options.
+```shell
+pip install rsam
+rsam --help
+```
 
-## Plotting
+Use `uv run rsam ...` in a uv project or source checkout. With the pip-installed
+package in an activated environment, use `rsam ...` directly.
 
-Install the project, including Matplotlib and Bokeh, with `uv sync`.
-Use `PlotStatic` for PNG and vector PDF figures, or `PlotInteractive` for
-browser-based figures with hover, zoom, pan, and clickable legends.
-Both backends place the legend inside the upper-left corner of the plot area.
+### From source
+
+```shell
+git clone https://github.com/martanto/rsam.git
+cd rsam
+uv sync
+uv run rsam --help
+```
+
+Development tools and tests are included by default:
+
+```shell
+uv sync
+```
+
+## Quick use
+
+### Python
+
+Save this as `example.py` and run `uv run example.py`. Replace `data/sds` with
+your archive root and choose dates covered by your data.
 
 ```python
-from rsam.plot import PlotStatic, PlotInteractive
+from rsam import RSAM
 
-# Load the combined CSV produced by RSAM.run().
-static = (
-    PlotStatic.from_csv(
-        "output/VG.OJN.00.EHZ/not-filtered_10min/"
-        "VG.OJN.00.EHZ_2025-01-01_2025-01-07.csv",
-        title="OJN RSAM",
-        output_dir="output/figures",
-    )
-    .plot(
-        ["mean", "median"],
-        rolling_window="1h",
-        eruption_dates=["2025-01-04"],
-    )
-    .save("ojn_rsam.png")
-    .save("ojn_rsam.pdf")
+processor = RSAM(
+    network="VG",
+    station="OJN",
+    location="",
+    channel="EHZ",
+    sds_dir="data/sds",
+    start_date="2025-01-01",
+    end_date="2025-01-03",
+    window="10min",
+    metrics=["mean"],
+    output_dir="output",
 )
-static.close()
 
-# A DataFrame from processor.df can also be passed directly.
-interactive = (
-    PlotInteractive.from_csv("combined.csv", title="OJN RSAM")
-    .plot("mean", as_log=True, day_interval=2)
-    .save("ojn_rsam.html")
-)
-# interactive.show()  # Explicitly save rsam.html and open a browser.
+# Optional: both bounds are in Hz; the upper bound must be below Nyquist.
+processor.filter(lower_freq=1.0, higher_freq=10.0, corners=4)
+processor.run()
+
+print(processor.df.head())
+print(processor.output_file)
+
+# Optional: save a PNG when there are qualifying observations.
+if not processor.df.empty:
+    processor.plot(show=False)
 ```
 
-`from_csv()` reads the combined CSV's `datetime` column as its index and forwards
-other options to the constructor. The input CSV's directory does not determine
-where figures are saved. Both constructors accept `output_dir` and `root_dir`,
-with the same resolution as `RSAM`: the default is `output` under `root_dir` or
-the current directory. Relative save paths are placed in that directory;
-absolute paths are used directly. Parent directories are created on save.
-Both constructors accept `width` and `height`, defaulting to a 16:9 canvas:
-Matplotlib uses `width=16, height=9` in inches; Bokeh uses
-`width=1280, height=720` in pixels. Static `.save()` accepts `dpi=150` and
-preserves the requested canvas size (2400 × 1350 pixels at the default settings).
+Date bounds are inclusive UTC archive days and may be equal for a single day.
+Output timestamps represent UTC and have no timezone suffix. The default daily
+completion threshold is `0.5`; windows use the available valid samples without
+a separate per-window completion threshold. Gaps are not filled with zeros.
+
+### Command line
+
+Calculate a date range with an optional bandpass filter:
+
+```shell
+uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean --lower-freq 1 --higher-freq 10
+```
+
+Calculate today, or three days total including today, without plotting:
+
+```shell
+uv run rsam calculate today --nslc VG.OJN..EHZ --sds-dir data/sds
+uv run rsam previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
+```
+
+Load a saved YAML configuration:
+
+```shell
+uv run rsam calculate --from-config config.yaml
+uv run rsam calculate today --from-config config.yaml --overwrite
+uv run rsam previous --days 3 --from-config config.yaml --overwrite
+```
+
+Explicit CLI options override file settings. `today` and `previous` ignore
+saved date bounds. `--days 3` includes today and the two preceding UTC days.
+Existing daily CSVs are reused by default; add `--overwrite` to incorporate new
+samples when repeating a calculation. Today's data can fall below the full-day
+completion threshold, especially early in the day.
+
+## SDS directory
+
+`sds_dir` / `--sds-dir` is the archive root **above the year directories**. The
+processor expects one daily miniSEED file at:
+
+```text
+<sds_dir>/<YEAR>/<NET>/<STA>/<CHA>.<TYPE>/<NET>.<STA>.<LOC>.<CHA>.<TYPE>.<YEAR>.<DDD>
+```
+
+For `VG.OJN..EHZ`, January 1, 2025, and the default type `D`:
+
+```text
+data/sds/
+└── 2025/
+    └── VG/
+        └── OJN/
+            └── EHZ.D/
+                └── VG.OJN..EHZ.D.2025.001
+```
+
+| Part | Meaning | Example |
+| --- | --- | --- |
+| `NET` | Network code | `VG` |
+| `STA` | Station code | `OJN` |
+| `LOC` | Location code; may be empty | `""` or `"00"` |
+| `CHA` | Channel code | `EHZ` |
+| `TYPE` | SDS type, configured with `channel_type` / `--channel-type` | `D` |
+| `YEAR` | Four-digit UTC year | `2025` |
+| `DDD` | Three-digit day of year, from `001` to `366` | `001` |
+
+An empty location preserves the double dot in `VG.OJN..EHZ`; location `00`
+uses `VG.OJN.00.EHZ`. Quote paths with spaces, for example
+`--sds-dir "D:\Seismic Data\sds"`. Source waveform files are preserved.
+
+## Output and plotting
+
+`run()` saves daily CSVs, a combined CSV, and `config.yaml` under
+`<output_dir>/<NET.STA.LOC.CHA>/<processing-settings>/`. The settings directory
+records the filter and window. If no data qualifies, the combined CSV contains
+column headers only.
+
+Plot the `mean` column from an existing combined CSV:
 
 ```python
-PlotStatic(df, width=12, height=6.75).plot("mean").save("rsam.png")
-PlotInteractive.from_csv("combined.csv", width=1600, height=900).plot("mean")
-```
+from rsam.plot.plot_rsam import PlotRsam
 
-For automatic export after processing:
-
-```python
-processor.run(
-    plot="both",  # None (default), "static", "interactive", or "both"
-    plot_metrics=["mean"],  # Defaults to processor.metrics.
-    plot_rolling_window="1h",
-    plot_as_log=False,
-    plot_day_interval=2,
-    plot_eruption_dates=["2025-01-04"],
+plotter = PlotRsam.from_csv("combined.csv").set_config(title="OJN RSAM").plot()
+png_path = plotter.save(output_dir="output/figures", filename="ojn_rsam")
+pdf_path = plotter.save(
+    output_dir="output/figures", filename="ojn_rsam", file_type="pdf"
 )
-
-# Files are written under processor.station_dir / "figures".
-print(processor.plot_files)
-processor.plots["static"].save("ojn_rsam.pdf")
 ```
 
-`run()` saves PNG and/or standalone HTML without opening windows or browsers.
-Filenames include channel, date range, and processing settings so different
-passbands/windows do not collide. `plots` and `plot_files` describe only the
-latest run; subsequent runs close old static figures. Empty results skip plotting.
-CSV and configuration files remain available if plotting subsequently fails.
-HTML files embed Bokeh resources and work offline without a Bokeh server.
+The current plotter shows mean amplitudes with centered 6-hour and 24-hour
+medians and labels the amplitude axis as counts. `show()` returns a Matplotlib
+figure without opening a window. `run()` calculates and saves data; plotting
+is a separate call. Only `calculate` accepts the CLI `--plot` option.
 
-Plots preserve the input values and label naive timestamps as UTC; timezone-aware
-timestamps are converted to UTC. Pass `units="counts"` or known calibrated units
-to customize the amplitude label. Plotting performs no calibration, filtering,
-or resampling, and does not modify the source DataFrame.
+## Documentation
 
-NaNs break lines, infinities are treated as missing, and measured zeros remain
-valid. Entirely omitted timestamps are connected: add explicit NaN rows when a
-missing period should appear as a gap. No plotting window or cadence is inferred.
-Trailing rolling means restart after missing values and overlay the raw series.
-Log scale warns and masks nonpositive values; a selected series without finite
-(or positive, on log scale) observations raises `ValueError`.
+| Document | Contents |
+| --- | --- |
+| [Wiki home](wiki/Home.md) | Requirements, installation, workflow, SDS layout, and outputs |
+| [API reference](wiki/API-Reference.md) | Public Python APIs, argument types, defaults, and return values |
+| [CLI reference](wiki/CLI-Reference.md) | All commands, options, configuration files, and examples |
+
+These pages are also prepared for the [GitHub Wiki](https://github.com/martanto/rsam/wiki).
+
+## License
+
+Released under the [MIT license](LICENSE).

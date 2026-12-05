@@ -1,0 +1,236 @@
+# rsam documentation
+
+`rsam` calculates windowed absolute-amplitude statistics from daily seismic
+miniSEED waveforms in an SDS archive. It supports a Python API and command-line
+processing for explicit dates, today's UTC day, and recent days including today.
+
+Choose `mean` for mean absolute amplitude; `min`, `max`, `median`, and `std` are
+also available. The default aggregation interval is 10 minutes. Filtering is
+optional, and the input amplitude units are preserved. Physical velocity requires
+appropriately calibrated input; this package does not remove instrument response.
+
+## Requirements
+
+| Requirement | Details |
+| --- | --- |
+| Python | Version 3.11 or newer |
+| Package installation | A uv-managed project, or a Python environment with pip |
+| Source installation | Git and uv |
+| Waveforms | Daily miniSEED files in the SDS layout below |
+| Filesystem access | Readable input archive and writable output directory |
+| Dependencies | Installed automatically; see [pyproject.toml](https://github.com/martanto/rsam/blob/main/pyproject.toml) |
+
+Computation reads local files and does not require an external waveform service.
+
+## Installation
+
+Install uv using the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+### Published package, after the PyPI release
+
+The PyPI release is planned after documentation preparation. Once it is published,
+add the package to your uv-managed project:
+
+```shell
+uv add rsam
+uv run rsam --version
+```
+
+Or install it into your Python environment with pip:
+
+```shell
+pip install rsam
+rsam --version
+```
+
+Examples use `uv run rsam ...`. For a pip installation in an activated Python
+environment, use `rsam ...` instead. Python imports are the same in both cases.
+
+### Source checkout
+
+```shell
+git clone https://github.com/martanto/rsam.git
+cd rsam
+uv sync
+uv run rsam --help
+```
+
+Add optional development dependencies with `uv sync --extra dev`.
+
+## Quick use
+
+### Python workflow
+
+Save as `example.py`, set the archive path and available dates, and run
+`uv run example.py`:
+
+```python
+from rsam import RSAM
+
+processor = RSAM(
+    network="VG",
+    station="OJN",
+    location="",
+    channel="EHZ",
+    sds_dir="data/sds",
+    start_date="2025-01-01",
+    end_date="2025-01-03",
+    metrics=["mean"],
+    window="10min",
+    output_dir="output",
+)
+
+# Optional bandpass; the upper bound must be below half the sample rate.
+processor.filter(1.0, 10.0, corners=4)
+processor.run()
+
+print(processor.df)
+print(processor.output_file)
+if not processor.df.empty:
+    processor.plot(show=False)
+```
+
+`run()` returns the processor. `df` contains the combined statistics, and
+`output_file` holds the combined CSV path. `plot()` returns a `PlotRsam` object.
+
+### Command-line workflow
+
+```shell
+uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean
+uv run rsam calculate today --nslc VG.OJN..EHZ --sds-dir data/sds
+uv run rsam previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
+```
+
+`calculate today` and `previous` calculate without plotting. `previous --days 3`
+includes today and the two preceding UTC days: on December 4, it processes
+December 2–4. Both commands ignore date bounds loaded from a config file.
+
+Replay saved settings or override selected values:
+
+```shell
+uv run rsam calculate --from-config config.yaml
+uv run rsam previous --days 3 --from-config config.yaml --n-jobs 2 --overwrite
+```
+
+Add `--overwrite` when refreshing cached days, especially today's incomplete
+archive. Existing daily CSVs are otherwise reused when they contain all requested
+metrics. See the [CLI reference](CLI-Reference) for the full configuration example.
+
+## SDS archive
+
+Pass the directory above the year folders as `sds_dir` or `--sds-dir`:
+
+```text
+<sds_dir>/<YEAR>/<NET>/<STA>/<CHA>.<TYPE>/<NET>.<STA>.<LOC>.<CHA>.<TYPE>.<YEAR>.<DDD>
+```
+
+Example for January 1, 2025, network `VG`, station `OJN`, empty location,
+channel `EHZ`, and default SDS type `D`:
+
+```text
+data/sds/
+└── 2025/
+    └── VG/
+        └── OJN/
+            └── EHZ.D/
+                └── VG.OJN..EHZ.D.2025.001
+```
+
+| Component | Meaning |
+| --- | --- |
+| `YEAR` | Four-digit UTC archive year |
+| `NET` | Network code |
+| `STA` | Station code |
+| `LOC` | Location code; an empty code leaves two adjacent dots |
+| `CHA` | Channel code |
+| `TYPE` | SDS type, default `D`; set with `channel_type` or `--channel-type` |
+| `DDD` | Zero-padded day of year, `001`–`366` |
+
+`VG.OJN..EHZ` and `VG.OJN.00.EHZ` address different location codes. In YAML,
+quote location values such as `"00"` so they remain strings. Use raw strings for
+Windows paths in Python, for example `sds_dir=r"D:\Data\sds"`. Quote shell paths
+that contain spaces. The processor preserves the source archive.
+
+## Processing and outputs
+
+Date bounds include both endpoint UTC archive days and can be equal. The
+processor trims observations to each half-open day, merges matching traces,
+checks daily completeness, optionally applies a causal bandpass to each continuous
+segment, removes the daily mean of valid samples, takes absolute amplitudes, and
+aggregates the selected statistics.
+
+Gaps, masks, non-finite samples, and conflicting overlaps remain missing. Measured
+zeros count as observations. Filtering restarts at gaps; no interpolation or zero
+filling is performed. The default minimum daily completeness is `0.5`, measured
+against a full 24-hour day. This policy also applies to today, so an early run
+may produce no qualifying data. There is no separate per-window completion check.
+
+For fixed intervals such as `10min`, resampling windows start at UTC midnight,
+include their left boundary, exclude their right boundary, and carry the left
+timestamp. The CSV `datetime` column represents UTC without a timezone suffix.
+Statistics are rounded to three decimal places; `std` uses pandas' sample
+standard deviation, so a window with only one valid observation has a missing
+standard deviation.
+
+With `metrics=["mean"]`, an unfiltered run produces:
+
+```text
+output/
+└── VG.OJN..EHZ/
+    └── not-filtered_10min/
+        ├── daily/
+        │   ├── 2025-01-01.csv
+        │   ├── 2025-01-02.csv
+        │   └── 2025-01-03.csv
+        ├── VG.OJN..EHZ_2025-01-01_2025-01-03.csv
+        └── config.yaml
+```
+
+Filtered directories use
+`filtered_<lower>-<higher>_corners-<order>_window-<interval>`, for example
+`filtered_1.0-10.0_corners-4_window-10min`. Missing or insufficient days do not
+produce new daily CSVs. The combined CSV and `config.yaml` are still written when
+no days qualify; the CSV then contains headers only.
+
+Relative `output_dir` paths are anchored to `root_dir` or the current working
+directory. An absolute `output_dir` is used directly. Relative `sds_dir` paths
+are resolved from the working directory. Logging normally writes under `logs/`.
+
+### Plotting saved results
+
+```python
+from rsam.plot.plot_rsam import PlotRsam
+
+plotter = PlotRsam.from_csv("combined.csv").set_config(title="OJN RSAM").plot()
+plotter.save(output_dir="output/figures", filename="ojn_rsam")
+plotter.save(output_dir="output/figures", filename="ojn_rsam", file_type="pdf")
+figure = plotter.show()
+```
+
+The current plotting API requires a `mean` column, uses centered 6-hour and
+24-hour medians, and labels the amplitude axis as counts. `show()` returns a
+Matplotlib figure without opening a window. See the [API reference](API-Reference)
+for plotting settings and current limitations.
+
+## Documentation reference
+
+| Page | Use it for |
+| --- | --- |
+| [API reference](API-Reference) | Python constructors, methods, properties, utilities, and defaults |
+| [CLI reference](CLI-Reference) | All commands, options, configuration, and exit codes |
+| [Repository README](https://github.com/martanto/rsam/blob/main/README.md) | Installation and a shorter introduction |
+| [Source repository](https://github.com/martanto/rsam) | Implementation and tests |
+
+## Development
+
+From a source checkout with `uv sync --extra dev`:
+
+```shell
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check
+uv run pytest tests/test_cli.py tests/test_cli_today.py tests/test_cli_previous.py tests/test_config.py
+```
+
+The project is under development. Use synthetic data and temporary output paths
+when validating changes; an archive download is not required for these tests.

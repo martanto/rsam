@@ -1,16 +1,8 @@
-# Ruff configuration file
+# ty configuration file
 # https://docs.astral.sh/ty/configuration/
 
 [environment]
-python = "./.venv/bin/python"
-root = ["./src"]
 python-version = "3.11"
 
 [src]
-exclude = [
-    "test_**",
-    "tests",
-]
-
-[rules]
-no-matching-overload = "ignore"
+exclude = ["tests", "test_**"]
