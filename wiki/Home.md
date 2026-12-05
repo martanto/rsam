@@ -14,7 +14,7 @@ appropriately calibrated input; this package does not remove instrument response
 | Requirement | Details |
 | --- | --- |
 | Python | Version 3.11 or newer |
-| Package installation | A uv-managed project, or a Python environment with pip |
+| Package installation | uv for a project dependency or standalone CLI tool |
 | Source installation | Git and uv |
 | Waveforms | Daily miniSEED files in the SDS layout below |
 | Filesystem access | Readable input archive and writable output directory |
@@ -26,25 +26,25 @@ Computation reads local files and does not require an external waveform service.
 
 Install uv using the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 
-### Published package, after the PyPI release
+### From PyPI
 
-The PyPI release is planned after documentation preparation. Once it is published,
-add the package to your uv-managed project:
+The package is available on [PyPI](https://pypi.org/project/rsam/).
+Add it to your uv-managed project:
 
 ```shell
 uv add rsam
 uv run rsam --version
 ```
 
-Or install it into your Python environment with pip:
+For standalone command-line use, install it as a uv tool:
 
 ```shell
-pip install rsam
+uv tool install rsam
 rsam --version
 ```
 
-Examples use `uv run rsam ...`. For a pip installation in an activated Python
-environment, use `rsam ...` instead. Python imports are the same in both cases.
+Examples use `uv run rsam ...` in a uv project or source checkout. With a uv tool
+installation, use `rsam ...` directly. For Python imports, use `uv add rsam`.
 
 ### Source checkout
 
@@ -55,7 +55,7 @@ uv sync
 uv run rsam --help
 ```
 
-Add optional development dependencies with `uv sync --extra dev`.
+Development tools and tests are included by default with `uv sync`.
 
 ## Quick use
 
@@ -98,10 +98,11 @@ if not processor.df.empty:
 ```shell
 uv run rsam calculate --nslc VG.OJN..EHZ --sds-dir data/sds --start-date 2025-01-01 --end-date 2025-01-03 --metric mean
 uv run rsam calculate today --nslc VG.OJN..EHZ --sds-dir data/sds
-uv run rsam previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
+uv run rsam calculate previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
 ```
 
-`calculate today` and `previous` calculate without plotting. `previous --days 3`
+`calculate today` and `calculate previous` calculate without plotting.
+`calculate previous --days 3`
 includes today and the two preceding UTC days: on December 4, it processes
 December 2–4. Both commands ignore date bounds loaded from a config file.
 
@@ -109,7 +110,7 @@ Replay saved settings or override selected values:
 
 ```shell
 uv run rsam calculate --from-config config.yaml
-uv run rsam previous --days 3 --from-config config.yaml --n-jobs 2 --overwrite
+uv run rsam calculate previous --days 3 --from-config config.yaml --n-jobs 2 --overwrite
 ```
 
 Add `--overwrite` when refreshing cached days, especially today's incomplete
@@ -223,7 +224,7 @@ for plotting settings and current limitations.
 
 ## Development
 
-From a source checkout with `uv sync --extra dev`:
+From a source checkout with `uv sync`:
 
 ```shell
 uv run ruff check .

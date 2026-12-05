@@ -12,8 +12,8 @@ and the package does not remove instrument response or calibrate ground velocity
 ## Requirements
 
 - Python **3.11 or newer**.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) for the source-checkout
-  workflow, or a Python environment with pip for the published package.
+- pip or [uv](https://docs.astral.sh/uv/getting-started/installation/) for package
+  installation; uv for the source-checkout workflow.
 - An SDS archive containing daily miniSEED files for the requested channel.
 - Read access to the archive and write access to the output directory.
 - Git when cloning the source repository.
@@ -23,28 +23,37 @@ automatically. Dependency requirements are defined in [pyproject.toml](pyproject
 
 ## Installation
 
-Install uv using the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/),
+For the uv workflows below, install uv using the
+[official installation guide](https://docs.astral.sh/uv/getting-started/installation/),
 which includes instructions for Windows, macOS, and Linux.
 
-### From PyPI, after publication
+### From PyPI
 
-The package will be published after this documentation is prepared. Once the
-release is available on PyPI, add it to a uv-managed project:
-
-```shell
-uv add rsam
-uv run rsam --help
-```
-
-Or install it into your Python environment with pip:
+The package is available on [PyPI](https://pypi.org/project/rsam/).
+Install it with pip in your activated Python environment:
 
 ```shell
 pip install rsam
 rsam --help
 ```
 
-Use `uv run rsam ...` in a uv project or source checkout. With the pip-installed
-package in an activated environment, use `rsam ...` directly.
+Or add it to a uv-managed project:
+
+```shell
+uv add rsam
+uv run rsam --help
+```
+
+For standalone command-line use, install it as a uv tool:
+
+```shell
+uv tool install rsam
+rsam --help
+```
+
+Use `uv run rsam ...` in a uv project or source checkout. With a pip or uv tool
+installation, use `rsam ...` directly. For Python imports, use `pip install rsam`
+in your Python environment or `uv add rsam` in your project.
 
 ### From source
 
@@ -196,7 +205,7 @@ is a separate call. Only `calculate` accepts the CLI `--plot` option.
 | [API reference](wiki/API-Reference.md) | Public Python APIs, argument types, defaults, and return values |
 | [CLI reference](wiki/CLI-Reference.md) | All commands, options, configuration files, and examples |
 
-These pages are also prepared for the [GitHub Wiki](https://github.com/martanto/rsam/wiki).
+These pages are also available on the [GitHub Wiki](https://github.com/martanto/rsam/wiki).
 
 ## License
 

@@ -1,7 +1,7 @@
 # CLI reference
 
 Run commands with `uv run rsam ...` in a uv project or source checkout. With a
-pip installation in an activated environment, use `rsam ...` directly. See
+uv tool installation, use `rsam ...` directly. See
 [Home](Home#installation) for installation instructions.
 
 All automatically selected dates use **UTC**, including `today` and `previous`.
@@ -16,14 +16,14 @@ units are retained; instrument response is not removed.
 | `uv run rsam --version` | Print the installed package version. | None | No |
 | `uv run rsam calculate ...` | Calculate daily and combined statistics for one channel. | Explicit inclusive dates, or dates from config | Optional `--plot` |
 | `uv run rsam calculate today ...` | Calculate today's archive day only. | Today, regardless of saved dates | No plotting option |
-| `uv run rsam previous --days N ...` | Calculate `N` days total, including today. | Today minus `N - 1` days through today | No plotting option |
+| `uv run rsam calculate previous --days N ...` | Calculate `N` days total, including today. | Today minus `N - 1` days through today | No plotting option |
 
 Every calculation command supports `--help`:
 
 ```shell
 uv run rsam calculate --help
 uv run rsam calculate today --help
-uv run rsam previous --help
+uv run rsam calculate previous --help
 ```
 
 ## Calculate a date range
@@ -71,11 +71,11 @@ your workflow. Add `--overwrite` to refresh an existing daily CSV with new data.
 ## Calculate recent days
 
 ```shell
-uv run rsam previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds --metric mean
-uv run rsam previous --days 3 --from-config config.yaml --overwrite
+uv run rsam calculate previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds --metric mean
+uv run rsam calculate previous --days 3 --from-config config.yaml --overwrite
 ```
 
-`previous` is a **root command**; it is not nested under `calculate`.
+Place calculation options **after `previous`** in `rsam calculate previous`.
 
 | Additional option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ does not accept `--plot`, `--start-date`, or `--end-date`.
 
 ## Shared options
 
-These options apply to `calculate`, `calculate today`, and `previous`.
+These options apply to `calculate`, `calculate today`, and `calculate previous`.
 Defaults below apply when the option is absent from both the CLI and config.
 
 | Option | Type | Default | Description |
@@ -115,7 +115,7 @@ Defaults below apply when the option is absent from both the CLI and config.
 For several metrics and parallel processing:
 
 ```shell
-uv run rsam previous --days 3 --nslc VG.OJN.00.EHZ --sds-dir "D:\Seismic Data\sds" --metric mean --metric max --n-jobs 4 --verbose
+uv run rsam calculate previous --days 3 --nslc VG.OJN.00.EHZ --sds-dir "D:\Seismic Data\sds" --metric mean --metric max --n-jobs 4 --verbose
 ```
 
 `n_jobs=1` runs sequentially. Worker requests are capped at
@@ -159,7 +159,7 @@ are accepted and do not become processing arguments. Unknown fields are ignored.
 ```shell
 uv run rsam calculate --from-config config.yaml --window 5min --metric mean --n-jobs 2
 uv run rsam calculate today --from-config config.yaml --overwrite
-uv run rsam previous --days 3 --from-config config.yaml --overwrite
+uv run rsam calculate previous --days 3 --from-config config.yaml --overwrite
 ```
 
 Explicit options take precedence regardless of their order within a command.
