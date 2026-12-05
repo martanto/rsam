@@ -204,20 +204,22 @@ def calculate(ctx: click.Context, **options: Any) -> None:
 
 @calculate.command()
 @_calculation_options()
-def today(**options: Any) -> None:
+@click.pass_context
+def today(ctx: click.Context, **options: Any) -> None:
     """Calculate today's UTC archive day without plotting.
 
-    Saved date bounds are ignored when loading a configuration file.
+    Equivalent to previous --days 1. Saved date bounds are ignored when
+    loading a configuration file.
 
     Example:
         uv run rsam calculate today --nslc VG.OJN..EHZ --sds-dir data/sds
 
     \f
     Args:
+        ctx (click.Context): Command context used to invoke previous.
         **options (Any): Validated archive, filtering, and output options.
     """
-    day = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    _run_calculation(start_date=day, end_date=day, plot=False, **options)
+    ctx.invoke(previous, days=1, **options)
 
 
 @calculate.command()
