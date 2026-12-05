@@ -562,6 +562,38 @@ def test_invalid_metric_selection_is_rejected(processor, metrics):
         RSAM(**settings)
 
 
+@pytest.mark.parametrize("metrics", ["max", ["min", "max", "median", "std"]])
+def test_metric_selection_adds_mean_with_warning(processor, metrics, monkeypatch):
+    settings = processor.config.to_init_kwargs()
+    settings["metrics"] = metrics
+    original = metrics.copy() if isinstance(metrics, list) else metrics
+    messages = []
+    monkeypatch.setattr("rsam.rsam.logger.warning", messages.append)
+
+    actual = RSAM(**settings)
+
+    expected = [metrics] if isinstance(metrics, str) else metrics
+    assert actual.metrics == [*expected, "mean"]
+    assert metrics == original
+    assert len(messages) == 1
+    assert "'mean' will be added automatically" in messages[0]
+
+
+@pytest.mark.parametrize("metrics", [None, "mean", ["max", "mean", "mean"]])
+def test_metric_selection_with_mean_is_accepted(processor, metrics):
+    settings = processor.config.to_init_kwargs()
+    settings["metrics"] = metrics
+    actual = RSAM(**settings)
+    expected = (
+        METRICS
+        if metrics is None
+        else ["mean"]
+        if metrics == "mean"
+        else ["max", "mean"]
+    )
+    assert actual.metrics == expected
+
+
 def test_configured_sds_type_is_used_in_directory_and_filename(processor):
     processor.channel_type = "R"
     source = write_day(processor)

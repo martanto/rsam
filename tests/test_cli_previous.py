@@ -18,6 +18,7 @@ def previous_arguments(tmp_path):
     archive = tmp_path / "sds"
     archive.mkdir(exist_ok=True)
     return [
+        "calculate",
         "previous",
         "--days",
         "3",
@@ -32,7 +33,7 @@ def previous_arguments(tmp_path):
 
 def test_previous_help_describes_inclusive_days_and_no_plotting():
     runner = CliRunner()
-    result = runner.invoke(cli, ["previous", "--help"])
+    result = runner.invoke(cli, ["calculate", "previous", "--help"])
     assert result.exit_code == 0, result.output
     assert "including today" in result.output
     assert "--days" in result.output
@@ -40,7 +41,8 @@ def test_previous_help_describes_inclusive_days_and_no_plotting():
     assert "--start-date" not in result.output
     assert "--end-date" not in result.output
     assert "--plot" not in result.output
-    assert "previous" in runner.invoke(cli, ["--help"]).output
+    assert "previous" in runner.invoke(cli, ["calculate", "--help"]).output
+    assert "previous" not in runner.invoke(cli, ["--help"]).output
 
 
 @pytest.mark.parametrize(
@@ -102,7 +104,7 @@ def test_previous_ignores_config_dates_and_preserves_cli_overrides(
     ):
         clock.now.return_value = datetime(2026, 12, 4, 12, tzinfo=UTC)
         constructor.return_value.df = pd.DataFrame({"max": [2.0]})
-        result = CliRunner().invoke(cli, ["previous"] + args)
+        result = CliRunner().invoke(cli, ["calculate", "previous"] + args)
     assert result.exit_code == 0, result.output
     kwargs = constructor.call_args.kwargs
     assert kwargs["start_date"] == "2026-12-02"
@@ -203,7 +205,7 @@ def test_previous_invalid_options_fail_before_processing(tmp_path, extra):
 
 def test_previous_requires_days(tmp_path):
     args = previous_arguments(tmp_path)
-    del args[1:3]
+    del args[2:4]
     with patch("rsam.cli.commands.calculate.RSAM") as constructor:
         result = CliRunner().invoke(cli, args)
     assert result.exit_code == 2, result.output

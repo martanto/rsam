@@ -70,11 +70,14 @@ def test_calculate_synthetic_archive(tmp_path, from_config):
     assert source.read_bytes() == original
 
 
-def test_empty_archive(tmp_path):
-    result = CliRunner().invoke(cli, arguments(tmp_path) + ["--plot"])
+@pytest.mark.parametrize("metrics", [[], ["--metric", "max"]])
+def test_empty_archive(tmp_path, metrics):
+    result = CliRunner().invoke(cli, arguments(tmp_path) + ["--plot", *metrics])
     assert result.exit_code == 0, result.output
     assert "header-only CSV" in result.output
     assert not list((tmp_path / "output").rglob("*.png"))
+    csv = next((tmp_path / "output").rglob("VG.OJN..EHZ_*.csv"))
+    assert "mean" in pd.read_csv(csv).columns
 
 
 @pytest.mark.parametrize(
@@ -95,7 +98,6 @@ def test_empty_archive(tmp_path):
         ["--window", "invalid"],
         ["--window", "0min"],
         ["--window", "-10min"],
-        ["--plot", "--metric", "max"],
         ["--metric", "invalid"],
     ],
 )

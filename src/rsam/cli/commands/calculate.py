@@ -40,12 +40,13 @@ def _load_config(ctx: click.Context, param: click.Parameter, value: str | None) 
         for name in ("start_date", "end_date"):
             if defaults[name] is not None:
                 defaults[name] = str(defaults[name])
+
         metrics = config.metrics
         if metrics is not None and not isinstance(metrics, (str, list)):
             raise ValueError("metrics must be a string, a list of strings, or null.")
+
         defaults["metrics"] = [metrics] if isinstance(metrics, str) else metrics or []
-        if not isinstance(config.filter_enabled, bool):
-            raise ValueError("filter_enabled must be a boolean.")
+
         if config.filter_enabled:
             if config.lower_freq is None or config.higher_freq is None:
                 raise ValueError(
@@ -93,7 +94,7 @@ def _calculation_options(*, required: bool = True) -> Callable[[_Command], _Comm
                 "metrics",
                 multiple=True,
                 type=click.Choice(METRICS),
-                help="Statistic to calculate; repeat for multiple. Defaults to all.",
+                help="Statistic to calculate; repeat for multiple. Defaults to all. Mean is always included.",
             ),
             click.option(
                 "--channel-type",
@@ -219,7 +220,7 @@ def today(**options: Any) -> None:
     _run_calculation(start_date=day, end_date=day, plot=False, **options)
 
 
-@click.command()
+@calculate.command()
 @click.option(
     "--days",
     required=True,
@@ -234,9 +235,8 @@ def previous(days: int, **options: Any) -> None:
     are ignored when loading a configuration file.
 
     Example:
-        uv run rsam previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
+        uv run rsam calculate previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
 
-    \f
     Args:
         days (int): Positive number of UTC archive days, including today.
         **options (Any): Validated archive, filtering, and output options.
@@ -313,11 +313,6 @@ def _run_calculation(
         raise click.UsageError(
             "Filter frequencies must satisfy 0 < lower-freq < higher-freq."
         )
-    if plot and metrics and "mean" not in metrics:
-        raise click.UsageError(
-            "--plot requires --metric mean (or the default metrics)."
-        )
-
     network, station, location, channel = codes
     try:
         processor = RSAM(

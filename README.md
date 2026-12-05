@@ -113,7 +113,7 @@ Calculate today, or three days total including today, without plotting:
 
 ```shell
 uv run rsam calculate today --nslc VG.OJN..EHZ --sds-dir data/sds
-uv run rsam previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
+uv run rsam calculate previous --days 3 --nslc VG.OJN..EHZ --sds-dir data/sds
 ```
 
 Load a saved YAML configuration:
@@ -121,7 +121,7 @@ Load a saved YAML configuration:
 ```shell
 uv run rsam calculate --from-config config.yaml
 uv run rsam calculate today --from-config config.yaml --overwrite
-uv run rsam previous --days 3 --from-config config.yaml --overwrite
+uv run rsam calculate previous --days 3 --from-config config.yaml --overwrite
 ```
 
 Explicit CLI options override file settings. `today` and `previous` ignore

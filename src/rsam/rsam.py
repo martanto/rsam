@@ -115,7 +115,8 @@ class RSAM:
             network (str, optional): Network code; defaults to ``VG``.
             window (str, optional): Pandas interval; defaults to ``10min``.
             metrics (str | list[str] | None, optional): Requested metric names;
-                defaults to all supported statistics.
+                ``mean`` is added automatically if omitted, with a warning.
+                Defaults to all supported statistics.
             minimum_completion_ratio (float, optional): Required daily fraction;
                 defaults to ``0.5``. Zeros are valid; gaps and non-finite samples
                 are missing observations.
@@ -164,8 +165,15 @@ class RSAM:
             raise ValueError(f"metrics must contain names from {METRICS}.")
 
         self.metrics = list(dict.fromkeys(metrics))
+        if "mean" not in self.metrics:
+            logger.warning(
+                "RSAM requires 'mean'; 'mean' will be added automatically to metrics."
+            )
+            self.metrics.append("mean")
+
         if not 0 <= minimum_completion_ratio <= 1:
             raise ValueError("minimum_completion_ratio must be between 0 and 1.")
+
         self.minimum_completion_ratio = minimum_completion_ratio
         self.root_dir = root_dir
         self.output_dir = os.path.abspath(

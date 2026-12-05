@@ -2,7 +2,7 @@
 
 import click
 
-from rsam.cli.commands.calculate import previous, calculate
+from rsam.cli.commands.calculate import calculate
 
 
 @click.group()
@@ -12,4 +12,3 @@ def cli() -> None:
 
 
 cli.add_command(calculate)
-cli.add_command(previous)
