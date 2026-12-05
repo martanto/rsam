@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "rsam"
-version = "1.0.0"
+version = "1.0.1"
 authors = [{ name = "Martanto", email = "martanto@live.com" }]
 description = "Real-time Seismic Amplitude Measurement (RSAM)"
 readme = "README.md"
