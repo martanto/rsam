@@ -3,6 +3,7 @@
 - [Home](Home)
   - [Requirements](Home#requirements)
   - [Installation](Home#installation)
+  - [Upgrading](Home#upgrading)
   - [Quick use](Home#quick-use)
   - [SDS archive](Home#sds-archive)
   - [Processing and outputs](Home#processing-and-outputs)

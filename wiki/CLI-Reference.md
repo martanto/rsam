@@ -205,7 +205,7 @@ See [Home](Home#sds-archive) for the required input archive paths.
 | `1` | Reported processing or filesystem error during processor construction, filtering, running, or plotting. |
 | `2` | Invalid usage, option value, or configuration input caught by CLI validation. |
 
-With [PR #1](https://github.com/martanto/rsam/pull/1) (pending merge), CLI plots
+In version `1.1.0`, CLI plots
 use the default centered `6h` and `1d` median curves. To customize
 median intervals, colors, axis settings, markers, or the legend, use
 `RSAM.plot(...)` or load the combined CSV with `PlotRsam.from_csv(...)` in Python.

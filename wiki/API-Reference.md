@@ -1,9 +1,8 @@
 # API reference
 
 This reference describes the public Python APIs in the current source checkout.
-The configurable plotting API below reflects
-[PR #1](https://github.com/martanto/rsam/pull/1), pending merge into `main`.
-Existing installations may still use the earlier plotting interface.
+The configurable plotting API below is included in version `1.1.0`.
+Earlier installations may still use the previous plotting interface.
 Private names beginning with `_` are omitted, except constructors. `self` and
 `cls` are implicit and are not listed as arguments. `required` means no default;
 `Self` means the class on which the method is called. Types use Python 3.11 syntax.
