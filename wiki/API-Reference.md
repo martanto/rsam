@@ -1,6 +1,9 @@
 # API reference
 
 This reference describes the public Python APIs in the current source checkout.
+The configurable plotting API below reflects
+[PR #1](https://github.com/martanto/rsam/pull/1), pending merge into `main`.
+Existing installations may still use the earlier plotting interface.
 Private names beginning with `_` are omitted, except constructors. `self` and
 `cls` are implicit and are not listed as arguments. `required` means no default;
 `Self` means the class on which the method is called. Types use Python 3.11 syntax.
@@ -15,7 +18,7 @@ Import with `from rsam import RSAM`.
 | Function or property | Short description | Arguments: type and default | Returns |
 | --- | --- | --- | --- |
 | `RSAM(...)` | Configure one channel, inclusive UTC archive dates, metrics, and output. | See constructor table below. | `RSAM` |
-| `RSAM.from_config(...)` | Restore saved constructor settings and an enabled bandpass filter. | `config: RsamConfig` — required | `Self` |
+| `RSAM.from_config(...)` | Restore saved constructor settings and an enabled bandpass filter. | `config: RsamConfig \| str \| os.PathLike[str]` — required; accepts YAML or JSON paths | `Self` |
 | `RSAM.filter(...)` | Configure a causal bandpass for subsequent calculations. | `lower_freq: float` — required; `higher_freq: float` — required; `corners: int = 4` | `Self` |
 | `RSAM.calculate(...)` | Calculate one UTC day's statistics; optionally save a daily CSV. Does not update `df`, `files`, or `missing_files`. | `date: str \| datetime` — required; `output_file: str \| None = None` | `pd.DataFrame` |
 | `RSAM.to_series(...)` | Static method: subtract the valid sample mean and take absolute values without modifying the trace. | `trace: obspy.Trace` — required | `pd.Series` |
@@ -66,11 +69,25 @@ waveform's Nyquist frequency when processing. `corners` must be a positive integ
 | Argument | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | `str \| None` | `None` | Figure title; `None` derives it from the channel and dates. |
+| `width` | `float` | `12.0` | Figure width in inches. |
+| `height` | `float` | `3.0` | Figure height in inches. |
+| `median_hour` | `str` | `"6h"` | Centered hourly median interval. |
+| `median_hour_color` | `str` | `"tab:red"` | Hourly median line color. |
+| `median_day` | `str` | `"1d"` | Centered daily median interval. |
+| `median_day_color` | `str` | `"tab:blue"` | Daily median line color. |
+| `x_days_interval` | `int` | `2` | Days between major date ticks. |
+| `x_label_fontsize` | `int` | `6` | Date tick text size in points. |
+| `x_label_rotation` | `int` | `-15` | Date tick rotation in degrees. |
 | `y_min` | `float` | `0` | Lower amplitude-axis bound. |
 | `y_max` | `float \| None` | `None` | Upper bound; `None` uses 1.05 times the maximum mean. |
-| `width` | `int` | `12` | Figure width in inches. |
-| `height` | `int` | `3` | Figure height in inches. |
-| `x_days_interval` | `int` | `2` | Days between major date ticks. |
+| `y_label_fontsize` | `int` | `6` | Y-axis title and tick text size in points. |
+| `marker_symbol` | `str` | `"o"` | Matplotlib scatter symbol. |
+| `marker_size` | `int` | `2` | Scatter area in points squared. |
+| `marker_color` | `str` | `"black"` | Scatter color. |
+| `marker_alpha` | `float` | `0.1` | Scatter opacity. |
+| `legend_n_cols` | `int` | `4` | Legend columns. |
+| `legend_fontsize` | `int` | `6` | Legend text size in points. |
+| `legend_frameon` | `bool` | `False` | Draw the legend frame. |
 | `eruption_dates` | `list[str] \| None` | `None` | Eruption markers as `YYYY-MM-DD` dates. |
 | `show` | `bool` | `True` | Call the plotter's figure accessor; does not open a window. |
 | `save` | `bool` | `True` | Save under the current processing-settings directory. |
@@ -79,6 +96,22 @@ waveform's Nyquist frequency when processing. `corners` must be a positive integ
 
 `plot()` requires nonempty `df` and a `mean` column. `run()` itself does not plot
 and accepts no plotting arguments.
+
+```python
+# After processor.run(), when processor.df is nonempty:
+plotter = processor.plot(
+    title="OJN RSAM",
+    median_hour="12h",
+    median_hour_color="red",
+    median_day="2d",
+    median_day_color="blue",
+    y_label_fontsize=8,
+    marker_alpha=0.2,
+    show=False,
+    save=False,
+)
+figure = plotter.show()
+```
 
 ### Results and processing behavior
 
@@ -154,7 +187,8 @@ rejected; an empty document uses defaults. A config is a settings container;
 processing still requires valid channel, archive, and date values.
 
 `RSAM.from_config(config)` restores an enabled filter and rejects missing filter
-bounds. `RSAM(**config.to_init_kwargs())` does not restore filtering. Relative
+bounds. It accepts a configuration instance or a YAML/JSON path, including
+`pathlib.Path`. `RSAM(**config.to_init_kwargs())` does not restore filtering. Relative
 paths are interpreted from the working directory, with `root_dir` anchoring
 relative output paths; loading a file does not change the working directory.
 
@@ -162,8 +196,11 @@ relative output paths; loading a file does not change the working directory.
 from rsam import RSAM
 from rsam.config import RsamConfig
 
+processor = RSAM.from_config("config.yaml").run()
+
+# Loading an instance explicitly is also supported.
 config = RsamConfig.load("config.yaml")
-processor = RSAM.from_config(config).run()
+restored = RSAM.from_config(config)
 ```
 
 ## Plotting
@@ -176,7 +213,7 @@ Import with `from rsam.plot.plot_rsam import PlotRsam`.
 | `PlotRsam.from_csv(...)` | Read CSV with `datetime` and `mean` columns and initialize a plotter. | `csv_file: str \| os.PathLike[str]` — required; `start_date: str \| None = None`; `end_date: str \| None = None`; `overwrite: bool = True`; `verbose: bool = False` | `Self` |
 | `PlotRsam.set_config(...)` | Replace figure appearance settings. | See settings table below. | `Self` |
 | `PlotRsam.add_eruptions(...)` | Append valid eruption dates inside the selected data range; skip dates outside it. | `dates: list[str]` — required, in `YYYY-MM-DD` format | `Self` |
-| `PlotRsam.plot()` | Create a mean-amplitude scatter plot and centered 6-hour and 24-hour median curves. | None | `Self` |
+| `PlotRsam.plot()` | Create a mean-amplitude scatter plot and two configurable centered median curves. | None | `Self` |
 | `PlotRsam.save(...)` | Save the current figure, replacing the destination if it exists. | `output_dir: str \| None = None`; `filename: str \| None = None`; `dpi: int = 300`; `file_type: Literal["pdf", "png"] = "png"` | `str` — saved path |
 | `PlotRsam.show()` | Return the current Matplotlib figure without opening a window. | None | `matplotlib.figure.Figure` |
 
@@ -187,12 +224,16 @@ Import with `from rsam.plot.plot_rsam import PlotRsam`.
 | `title` | `str \| None` | `None` | `None` uses `"RSAM"`. |
 | `width` | `float` | `12.0` | Figure width in inches. |
 | `height` | `float` | `3.0` | Figure height in inches. |
-| `rolling_window` | `str` | `"6h"` | Stored setting; current renderer uses fixed `6h` and `24h` median windows. |
+| `median_hour` | `str` | `"6h"` | Centered hourly median interval. |
+| `median_hour_color` | `str` | `"tab:red"` | Hourly median line color. |
+| `median_day` | `str` | `"1d"` | Centered daily median interval. |
+| `median_day_color` | `str` | `"tab:blue"` | Daily median line color. |
 | `x_days_interval` | `int` | `2` | Days between major date ticks. |
 | `x_label_fontsize` | `int` | `6` | Date tick text size in points. |
 | `x_label_rotation` | `int` | `-15` | Date tick rotation in degrees. |
 | `y_min` | `float` | `0` | Lower amplitude limit. |
 | `y_max` | `float \| None` | `None` | `None` uses 1.05 times the maximum mean. |
+| `y_label_fontsize` | `int` | `6` | Y-axis title and tick text size in points. |
 | `marker_symbol` | `str` | `"o"` | Matplotlib scatter symbol. |
 | `marker_size` | `int` | `2` | Scatter marker area in points squared. |
 | `marker_color` | `str` | `"black"` | Scatter color. |
@@ -211,8 +252,19 @@ Import with `from rsam.plot.plot_rsam import PlotRsam`.
 | Default filename | `RSAM_<first-date>_<last-date>`, with the selected `file_type` appended. Supply `filename` without an extension. |
 | Overwrite flag | Stored by the constructor; saving currently replaces existing files regardless of this flag. |
 | Labels | Amplitude axis is `Count`; scatter legend is `10min` even for other input cadences. |
-| Rolling curves | Centered `6h` and `24h` medians; `rolling_window` is stored but does not change them. |
+| Rolling curves | Configurable centered time-based medians, defaulting to `6h` and `1d`; colors and legend labels follow the settings. Windows use available non-NaN values without a completeness threshold. |
 | Calibration | No unit conversion or instrument calibration. |
+
+Median intervals use pandas time-based rolling window strings. Centered windows
+can use observations later than their displayed timestamp. They are suitable for
+retrospective smoothing; their latest values can change as new observations arrive.
+Changing a plotting interval does not change the calculation's aggregation window.
+`set_config()` replaces all appearance settings; omitted options return to defaults.
+Plot appearance is not included in the `RsamConfig` saved by `run()`.
+
+The former `PlotRsam.set_config(rolling_window=...)` keyword is replaced by
+`median_hour` and `median_day`. For direct `ConfigPlot` construction, use the
+nested settings below instead of the former flat axis fields.
 
 ## Data classes
 
@@ -223,6 +275,11 @@ from `rsam.dataclass.job_result`.
 | --- | --- | --- |
 | `Marker(...)` | Scatter-marker appearance. | `symbol: str = "o"`; `size: int = 2`; `color: str = "black"`; `alpha: float = 0.1` |
 | `Legend(...)` | Legend appearance. | `n_cols: int = 4`; `fontsize: int = 6`; `frameon: bool = False` |
+| `XAxis(...)` | Date tick settings. | `days_interval: int = 2`; `label_fontsize: int = 6`; `label_rotation: int = -15` |
+| `YAxis(...)` | Amplitude limits and text size. | `min: float = 0`; `max: float \| None = None`; `label_fontsize: int = 6` |
+| `RollingWindowHour(...)` | Hourly median interval and color. | `hour: str = "6h"`; `color: str = "tab:red"` |
+| `RollingWindowDay(...)` | Daily median interval and color. | `day: str = "1d"`; `color: str = "tab:blue"` |
+| `RollingWindow(...)` | Independent settings for both median lines. | `median_hour: RollingWindowHour` — new `RollingWindowHour()` per instance; `median_day: RollingWindowDay` — new `RollingWindowDay()` per instance |
 | `ConfigPlot(...)` | Complete plot settings; all constructor fields are listed below. | See fields table below. |
 | `JobResult(...)` | Frozen daily-worker result container; field bindings cannot be reassigned. | `output_file: str \| None = None`; `missing_file: str \| None = None`; `dataframe: pd.DataFrame \| None = None` |
 
@@ -233,14 +290,26 @@ from `rsam.dataclass.job_result`.
 | `title` | `str \| None` | `None` | Figure title. |
 | `width` | `float` | `12.0` | Width in inches. |
 | `height` | `float` | `3.0` | Height in inches. |
-| `rolling_window` | `str` | `"6h"` | Stored rolling interval; currently unused by the renderer. |
-| `x_days_interval` | `int` | `2` | Days between ticks. |
-| `x_label_fontsize` | `int` | `6` | Date text size. |
-| `x_label_rotation` | `int` | `-15` | Date rotation in degrees. |
-| `y_min` | `float` | `0` | Lower amplitude bound. |
-| `y_max` | `float \| None` | `None` | Automatic upper bound when `None`. |
+| `rolling_window` | `RollingWindow` | New `RollingWindow()` per instance | Centered median intervals and colors. |
+| `x_axis` | `XAxis` | New `XAxis()` per instance | Date tick interval, size, and rotation. |
+| `y_axis` | `YAxis` | New `YAxis()` per instance | Amplitude limits and axis text size. |
 | `marker` | `Marker` | New `Marker()` per instance | Scatter appearance. |
 | `legend` | `Legend` | New `Legend()` per instance | Legend appearance. |
+
+```python
+from rsam.dataclass.config_plot import (
+    ConfigPlot, RollingWindow, RollingWindowHour, XAxis, YAxis,
+)
+from rsam.plot.plot_rsam import PlotRsam
+
+plotter = PlotRsam.from_csv("combined.csv")
+plotter.config = ConfigPlot(
+    rolling_window=RollingWindow(median_hour=RollingWindowHour(hour="12h")),
+    x_axis=XAxis(days_interval=1, label_rotation=0),
+    y_axis=YAxis(max=250, label_fontsize=8),
+)
+figure = plotter.plot().show()
+```
 
 ## Utilities
 

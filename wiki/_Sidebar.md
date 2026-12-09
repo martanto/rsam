@@ -10,6 +10,7 @@
   - [RSAM processor](API-Reference#rsam-processor)
   - [Configuration](API-Reference#configuration)
   - [Plotting](API-Reference#plotting)
+  - [RSAM plot arguments](API-Reference#rsamplot-arguments)
   - [Data classes](API-Reference#data-classes)
   - [Utilities](API-Reference#utilities)
   - [Logging](API-Reference#logging)

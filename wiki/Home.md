@@ -106,6 +106,10 @@ if not processor.df.empty:
 `run()` returns the processor. `df` contains the combined statistics, and
 `output_file` holds the combined CSV path. `plot()` returns a `PlotRsam` object.
 
+Restore a saved run, including its optional filter, with
+`RSAM.from_config("path/to/config.yaml").run()`. YAML and JSON paths,
+`pathlib.Path` objects, and existing `RsamConfig` instances are accepted.
+
 `n_jobs=2` requests two worker processes for daily jobs. The default `1` runs
 sequentially; `-1` requests all available CPUs, and `0` is invalid. All requests
 are capped at `max(1, cpu_count() - 2)`, so `-1` also reserves two CPUs when
@@ -218,19 +222,48 @@ are resolved from the working directory. Logging normally writes under `logs/`.
 
 ### Plotting saved results
 
+The configurable plotting examples below describe
+[PR #1](https://github.com/martanto/rsam/pull/1), pending merge into `main`.
+Use its `feat/configurable-rsam-plots` branch until it is merged; installed
+releases may still have the earlier plotting interface.
+
 ```python
 from rsam.plot.plot_rsam import PlotRsam
 
-plotter = PlotRsam.from_csv("combined.csv").set_config(title="OJN RSAM").plot()
+plotter = (
+    PlotRsam.from_csv("combined.csv")
+    .set_config(
+        title="OJN RSAM",
+        median_hour="12h",
+        median_hour_color="red",
+        median_day="2d",
+        median_day_color="blue",
+        x_days_interval=1,
+        y_label_fontsize=8,
+        marker_alpha=0.2,
+    )
+    .plot()
+)
 plotter.save(output_dir="output/figures", filename="ojn_rsam")
 plotter.save(output_dir="output/figures", filename="ojn_rsam", file_type="pdf")
 figure = plotter.show()
 ```
 
-The current plotting API requires a `mean` column, uses centered 6-hour and
-24-hour medians, and labels the amplitude axis as counts. `show()` returns a
-Matplotlib figure without opening a window. See the [API reference](API-Reference)
-for plotting settings and current limitations.
+The plotting API requires a `mean` column and draws two centered rolling medians,
+defaulting to `6h` and `1d`. Configure their intervals and colors independently.
+The same appearance arguments are available through `processor.plot(...)`, along
+with `show`, `save`, and export settings. Axis ticks, amplitude limits, markers,
+and legend appearance are also configurable.
+
+Centered medians can use future observations relative to their timestamps and
+change as new samples arrive. They do not alter the calculation's aggregation
+window. Plot appearance is not saved in the processing `config.yaml`.
+
+The amplitude axis retains the label `Count`, and the scatter legend retains
+`10min` even for other aggregation intervals. Input units are preserved without
+calibration. `show()` returns a Matplotlib figure without opening a window.
+See the [API reference](API-Reference#plotting) for all settings and migration
+from the former `rolling_window` keyword and flat axis configuration fields.
 
 ## Documentation reference
 

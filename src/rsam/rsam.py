@@ -713,11 +713,25 @@ class RSAM:
     def plot(
         self,
         title: str | None = None,
+        width: float = 12.0,
+        height: float = 3.0,
+        median_hour: str = "6h",
+        median_hour_color: str = "tab:red",
+        median_day: str = "1d",
+        median_day_color: str = "tab:blue",
+        x_days_interval: int = 2,
+        x_label_fontsize: int = 6,
+        x_label_rotation: int = -15,
         y_min: float = 0,
         y_max: float | None = None,
-        width: int = 12,
-        height: int = 3,
-        x_days_interval: int = 2,
+        y_label_fontsize: int = 6,
+        marker_symbol: str = "o",
+        marker_size: int = 2,
+        marker_color: str = "black",
+        marker_alpha: float = 0.1,
+        legend_n_cols: int = 4,
+        legend_fontsize: int = 6,
+        legend_frameon: bool = False,
         eruption_dates: list[str] | None = None,
         show: bool = True,
         save: bool = True,
@@ -727,15 +741,41 @@ class RSAM:
         """Build and optionally save a figure from the latest combined statistics.
 
         Requires nonempty ``df`` with a ``mean`` column, normally populated by
-        ``run()``. Plot centered 6-hour and 24-hour medians alongside the samples.
+        ``run()``. The plotter draws centered rolling medians alongside the samples.
+        Median intervals and colors are configurable; defaults are ``"6h"`` and
+        ``"1d"``. Amplitudes retain their input units without calibration.
 
         Args:
             title (str | None, optional): Title, defaulting to channel and date range.
+            width (float, optional): Figure width in inches; defaults to ``12``.
+            height (float, optional): Figure height in inches; defaults to ``3``.
+            median_hour (str, optional): Centered hourly median interval accepted
+                by pandas rolling windows; defaults to ``"6h"``.
+            median_hour_color (str, optional): Hourly median line color;
+                defaults to ``"tab:red"``.
+            median_day (str, optional): Centered daily median interval accepted
+                by pandas rolling windows; defaults to ``"1d"``.
+            median_day_color (str, optional): Daily median line color;
+                defaults to ``"tab:blue"``.
+            x_days_interval (int, optional): Days between date ticks; defaults to ``2``.
+            x_label_fontsize (int, optional): Date tick size in points;
+                defaults to ``6``.
+            x_label_rotation (int, optional): Date tick rotation in degrees;
+                defaults to ``-15``.
             y_min (float, optional): Lower amplitude limit; defaults to ``0``.
             y_max (float | None, optional): Upper limit, or 1.05 times the maximum mean.
-            width (int, optional): Figure width in inches; defaults to ``12``.
-            height (int, optional): Figure height in inches; defaults to ``3``.
-            x_days_interval (int, optional): Days between date ticks; defaults to ``2``.
+            y_label_fontsize (int, optional): Y-axis title and tick text size in
+                points; defaults to ``6``.
+            marker_symbol (str, optional): Scatter symbol; defaults to ``"o"``.
+            marker_size (int, optional): Scatter area in points squared;
+                defaults to ``2``.
+            marker_color (str, optional): Scatter color; defaults to ``"black"``.
+            marker_alpha (float, optional): Scatter opacity; defaults to ``0.1``.
+            legend_n_cols (int, optional): Legend columns; defaults to ``4``.
+            legend_fontsize (int, optional): Legend text size in points;
+                defaults to ``6``.
+            legend_frameon (bool, optional): Draw legend frame;
+                defaults to ``False``.
             eruption_dates (list[str] | None, optional): ``YYYY-MM-DD`` eruption dates;
                 dates outside the combined data range are skipped.
             show (bool, optional): Call the plotter's figure accessor; defaults to
@@ -749,7 +789,9 @@ class RSAM:
             PlotRsam: Configured plotter containing the generated figure.
 
         Example:
-            >>> plotter = processor.run().plot(save=False)
+            >>> plotter = processor.run().plot(
+            ...     save=False, y_label_fontsize=8, marker_alpha=0.3
+            ... )
             >>> figure = plotter.show()
         """
         if self.df.empty:
@@ -764,11 +806,25 @@ class RSAM:
                 if title
                 else f"RSAM | {self.nslc} | {self.start_date_str} - {self.end_date_str}"
             ),
-            y_min=y_min,
-            y_max=y_max,
             width=width,
             height=height,
+            median_hour=median_hour,
+            median_hour_color=median_hour_color,
+            median_day=median_day,
+            median_day_color=median_day_color,
             x_days_interval=x_days_interval,
+            x_label_fontsize=x_label_fontsize,
+            x_label_rotation=x_label_rotation,
+            y_min=y_min,
+            y_max=y_max,
+            y_label_fontsize=y_label_fontsize,
+            marker_symbol=marker_symbol,
+            marker_size=marker_size,
+            marker_color=marker_color,
+            marker_alpha=marker_alpha,
+            legend_n_cols=legend_n_cols,
+            legend_fontsize=legend_fontsize,
+            legend_frameon=legend_frameon,
         )
 
         if eruption_dates and len(eruption_dates) > 0:
