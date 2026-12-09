@@ -81,6 +81,55 @@ Development tools and tests are included by default:
 uv sync
 ```
 
+## Upgrading
+
+Use the method that matches your installation. These commands install the latest
+published release compatible with your Python version and dependency constraints.
+
+### pip installation
+
+In the Python environment where rsam is installed:
+
+```shell
+pip install --upgrade rsam
+rsam --version
+```
+
+### uv project dependency
+
+From the project that depends on rsam, update its lockfile and environment:
+
+```shell
+uv lock --upgrade-package rsam
+uv sync
+uv run rsam --version
+```
+
+If your dependency constraint excludes version `1.1.0`, update it once that
+release is published:
+
+```shell
+uv add "rsam>=1.1.0" --upgrade-package rsam
+```
+
+### Standalone uv tool
+
+If you installed the CLI with `uv tool install rsam`:
+
+```shell
+uv tool upgrade rsam
+rsam --version
+```
+
+Tool upgrades respect the version constraint used at installation. To replace a
+constraint that excludes `1.1.0`, run `uv tool install "rsam>=1.1.0"` once that
+release is published.
+
+See the [pip upgrade reference](https://pip.pypa.io/en/stable/cli/pip_install/#examples),
+[uv project upgrade guide](https://docs.astral.sh/uv/concepts/projects/sync/#upgrading-locked-package-versions),
+and [uv tool upgrade guide](https://docs.astral.sh/uv/guides/tools/#upgrading-tools)
+for details.
+
 ## Quick use
 
 ### Python
