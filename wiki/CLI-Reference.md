@@ -62,6 +62,7 @@ uv run rsam calculate today --from-config config.yaml --overwrite
 Place calculation options **after `today`**. The command selects today's UTC
 archive day once per invocation. It ignores saved `start_date` and `end_date`
 values and does not accept date options or `--plot`.
+It uses the same calculation path as `calculate previous --days 1`.
 
 The default completeness threshold still requires half of a full UTC day of
 finite, unmasked observations. Early runs can produce header-only results.
@@ -203,3 +204,10 @@ See [Home](Home#sds-archive) for the required input archive paths.
 | `0` | Calculation completed, including header-only results; also help/version output. |
 | `1` | Reported processing or filesystem error during processor construction, filtering, running, or plotting. |
 | `2` | Invalid usage, option value, or configuration input caught by CLI validation. |
+
+With [PR #1](https://github.com/martanto/rsam/pull/1) (pending merge), CLI plots
+use the default centered `6h` and `1d` median curves. To customize
+median intervals, colors, axis settings, markers, or the legend, use
+`RSAM.plot(...)` or load the combined CSV with `PlotRsam.from_csv(...)` in Python.
+These appearance settings have no CLI options and are not saved in
+`config.yaml`. See the [plotting API](API-Reference#plotting).
