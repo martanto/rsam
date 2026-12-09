@@ -1,4 +1,10 @@
-"""Plot mean amplitude statistics and centered rolling medians."""
+"""Plot mean amplitude statistics and configurable centered rolling medians.
+
+Example:
+    >>> from rsam.plot.plot_rsam import PlotRsam
+    >>> plotter = PlotRsam.from_csv("rsam.csv").set_config(median_hour="12h")
+    >>> figure = plotter.plot().show()
+"""
 
 import os
 from typing import Self, Literal
@@ -11,7 +17,16 @@ import matplotlib.pyplot as plt
 
 from rsam.utils import ensure_dir, to_datetime
 from rsam.logger import logger
-from rsam.dataclass.config_plot import Legend, Marker, ConfigPlot
+from rsam.dataclass.config_plot import (
+    XAxis,
+    YAxis,
+    Legend,
+    Marker,
+    ConfigPlot,
+    RollingWindow,
+    RollingWindowDay,
+    RollingWindowHour,
+)
 
 
 sns.set_theme(style="whitegrid")
@@ -169,12 +184,16 @@ class PlotRsam:
         title: str | None = None,
         width: float = 12.0,
         height: float = 3.0,
-        rolling_window: str = "6h",
+        median_hour: str = "6h",
+        median_hour_color: str = "tab:red",
+        median_day: str = "1d",
+        median_day_color: str = "tab:blue",
         x_days_interval: int = 2,
         x_label_fontsize: int = 6,
         x_label_rotation: int = -15,
         y_min: float = 0,
         y_max: float | None = None,
+        y_label_fontsize: int = 6,
         marker_symbol: str = "o",
         marker_size: int = 2,
         marker_color: str = "black",
@@ -189,13 +208,21 @@ class PlotRsam:
             title (str | None, optional): Title, or ``None`` for ``"RSAM"``.
             width (float, optional): Figure width in inches; defaults to ``12``.
             height (float, optional): Figure height in inches; defaults to ``3``.
-            rolling_window (str, optional): Stored interval; rendering currently
-                uses fixed centered ``6h`` and ``24h`` median windows.
+            median_hour (str, optional): Centered hourly median interval accepted
+                by pandas rolling windows; defaults to ``"6h"``.
+            median_hour_color (str, optional): Hourly median line color;
+                defaults to ``"tab:red"``.
+            median_day (str, optional): Centered daily median interval accepted
+                by pandas rolling windows; defaults to ``"1d"``.
+            median_day_color (str, optional): Daily median line color;
+                defaults to ``"tab:blue"``.
             x_days_interval (int, optional): Days between major ticks; defaults to ``2``.
             x_label_fontsize (int, optional): Date tick size in points; defaults to ``6``.
             x_label_rotation (int, optional): Date rotation in degrees; defaults to ``-15``.
             y_min (float, optional): Lower amplitude limit; defaults to ``0``.
             y_max (float | None, optional): Upper limit, or 1.05 times the maximum mean.
+            y_label_fontsize (int, optional): Y-axis title and tick text size in
+                points; defaults to ``6``.
             marker_symbol (str, optional): Scatter symbol; defaults to ``"o"``.
             marker_size (int, optional): Scatter area in points squared; defaults to ``2``.
             marker_color (str, optional): Scatter color; defaults to ``"black"``.
@@ -208,18 +235,34 @@ class PlotRsam:
             Self: This plotter with replacement configuration.
 
         Example:
-            >>> plotter = PlotRsam(df).set_config(title="OJN", y_max=100)
+            >>> plotter = PlotRsam(df).set_config(
+            ...     title="OJN", y_max=100, median_hour="12h", median_day="2d"
+            ... )
         """
         self.config = ConfigPlot(
             title=title,
             width=width,
             height=height,
-            rolling_window=rolling_window,
-            x_days_interval=x_days_interval,
-            x_label_fontsize=x_label_fontsize,
-            x_label_rotation=x_label_rotation,
-            y_min=y_min,
-            y_max=y_max,
+            rolling_window=RollingWindow(
+                median_hour=RollingWindowHour(
+                    hour=median_hour,
+                    color=median_hour_color,
+                ),
+                median_day=RollingWindowDay(
+                    day=median_day,
+                    color=median_day_color,
+                ),
+            ),
+            x_axis=XAxis(
+                days_interval=x_days_interval,
+                label_fontsize=x_label_fontsize,
+                label_rotation=x_label_rotation,
+            ),
+            y_axis=YAxis(
+                min=y_min,
+                max=y_max,
+                label_fontsize=y_label_fontsize,
+            ),
             marker=Marker(
                 symbol=marker_symbol,
                 size=marker_size,
@@ -253,6 +296,7 @@ class PlotRsam:
         """
 
         def _to_datetime(_dates: list[str]) -> list[datetime]:
+            """Parse eruption dates and keep those within the selected data range."""
             __dates: list[datetime] = []
             df_start_date = self.df.index.min()
             df_end_date = self.df.index.max()
@@ -279,10 +323,13 @@ class PlotRsam:
         return self
 
     def plot(self) -> Self:
-        """Create a scatter plot with centered 6-hour and 24-hour medians.
+        """Create a scatter plot with two configurable centered rolling medians.
 
         Scatter points use the fixed legend label ``"10min"`` regardless of input
         spacing. Store the figure and close its pyplot manager without displaying it.
+        Median intervals and colors come from ``config.rolling_window``; defaults
+        are ``"6h"`` and ``"1d"``. Windows use available non-NaN values and impose
+        no completeness threshold. Amplitudes retain their input units.
 
         Returns:
             Self: This plotter with the new figure stored in ``figure``.
@@ -293,7 +340,9 @@ class PlotRsam:
         df = self.df
         title = "RSAM" if self.config.title is None else self.config.title
         y_max = (
-            df["mean"].max() * 1.05 if self.config.y_max is None else self.config.y_max
+            df["mean"].max() * 1.05
+            if self.config.y_axis.max is None
+            else self.config.y_axis.max
         )
 
         fig, ax = plt.subplots(
@@ -316,21 +365,28 @@ class PlotRsam:
 
         ax.plot(
             df.index,
-            df["mean"].rolling(window="6h", center=True).median(),
+            df["mean"]
+            .rolling(
+                window=self.config.rolling_window.median_hour.hour,
+                center=True,
+            )
+            .median(),
             alpha=0.8,
-            color="tab:red",
+            color=self.config.rolling_window.median_hour.color,
             linestyle="-.",
             linewidth=2,
-            label="Median 6h",
+            label=f"Median {self.config.rolling_window.median_hour.hour}",
         )
 
         ax.plot(
             df.index,
-            df["mean"].rolling(window="24h", center=True).median(),
-            color="tab:blue",
+            df["mean"]
+            .rolling(window=self.config.rolling_window.median_day.day, center=True)
+            .median(),
+            color=self.config.rolling_window.median_day.color,
             linestyle="-.",
             linewidth=2,
-            label="Median 24h",
+            label=f"Median {self.config.rolling_window.median_day.day}",
         )
 
         if len(self.eruption_dates) > 0:
@@ -359,22 +415,22 @@ class PlotRsam:
                 )
 
         ax.xaxis.set_major_locator(
-            mdates.DayLocator(interval=self.config.x_days_interval)
+            mdates.DayLocator(interval=self.config.x_axis.days_interval)
         )
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y-%m-%d"))
 
         tick_labels = ax.get_xticklabels(which="major")
         for label in tick_labels:
             label.set(
-                rotation=self.config.x_label_rotation,
+                rotation=self.config.x_axis.label_rotation,
                 horizontalalignment="left",
-                fontsize=self.config.x_label_fontsize,
+                fontsize=self.config.x_axis.label_fontsize,
             )
 
         ax.set_xlim(df.index.min(), df.index.max())
-        ax.set_ylim(self.config.y_min, y_max)
-        ax.set_ylabel("Count", fontsize=8)
-        ax.tick_params(labelsize=6)
+        ax.set_ylim(self.config.y_axis.min, y_max)
+        ax.set_ylabel("Count", fontsize=self.config.y_axis.label_fontsize)
+        ax.tick_params(axis="y", labelsize=self.config.y_axis.label_fontsize)
         ax.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.7)
 
         ax.set_title(title, fontsize=10)
